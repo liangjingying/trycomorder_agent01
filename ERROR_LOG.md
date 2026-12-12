@@ -13,10 +13,10 @@
 
 ### Jaeger 验收脚本误用字段名并未覆盖重启断连
 
-- 现象：首轮 Jaeger smoke 在读取父子引用时抛出 `KeyError: 'spanId'`；修正后，Jaeger 重启瞬间又出现 `RemoteDisconnected`，导致等待逻辑提前退出。
-- 根因：Jaeger JSON 的 Span 引用字段与顶层一样使用 `spanID`，不是 OTLP JSON 的 `spanId`；HTTP 库在进程重启时可能直接断开连接，该异常不属于 `HTTPError` 或 `URLError`。
-- 修复：引用读取改为 `spanID`，等待重试增加 `HTTPException` 与 `TimeoutError`；保留原有 HTTP、URL 和部分 JSON 写入重试。
-- 验证：成功/失败 Trace 的 API→Worker→编排→工具父子关系与 ERROR 状态均通过，Jaeger 重启后同一批 Trace 再次查询成功；独立全新环境也通过同一 smoke。
+- 现象：首轮 Jaeger smoke 在读取父子引用时抛出 `KeyError: 'spanId'`；修正后，Jaeger 重启瞬间又出现 `RemoteDisconnected`，导致等待逻辑提前退出。首次云端 compose 在 Linux 的同一重启窗口进一步出现 `ConnectionResetError: [Errno 104]`，其余三个作业成功。
+- 根因：Jaeger JSON 的 Span 引用字段与顶层一样使用 `spanID`，不是 OTLP JSON 的 `spanId`；HTTP 库在进程重启时可能直接断开连接，`RemoteDisconnected` 属于 `HTTPException`，而 `ConnectionResetError` 属于 `ConnectionError`，均不在最初的 `HTTPError`/`URLError` 捕获范围内。
+- 修复：引用读取改为 `spanID`，等待重试增加 `HTTPException`、`ConnectionError` 与 `TimeoutError`；保留原有 HTTP、URL 和部分 JSON 写入重试。
+- 验证：成功/失败 Trace 的 API→Worker→编排→工具父子关系与 ERROR 状态均通过，Jaeger 重启后同一批 Trace 再次查询成功；独立全新环境也通过同一 smoke。云端修复结果见后续 Actions 运行。
 
 ### 随机远程父节点导致 Jaeger 显示 Incomplete
 

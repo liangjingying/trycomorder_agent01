@@ -152,7 +152,7 @@ def wait_for_jaeger(tasks):
             spans = [span for task in tasks for span in read_jaeger_spans(task)]
             if all(REQUIRED_SPANS.issubset({span["name"] for span in task_spans(spans, task)}) for task in tasks):
                 return spans
-        except (HTTPError, URLError, HTTPException, TimeoutError, json.JSONDecodeError):
+        except (HTTPError, URLError, HTTPException, ConnectionError, TimeoutError, json.JSONDecodeError):
             pass
         time.sleep(1)
     raise AssertionError("Jaeger did not return the required persisted spans before the deadline.")
