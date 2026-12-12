@@ -4,6 +4,34 @@
 
 ## 2026-12-13
 
+### 恢复测试替身未模拟 MySQL 回退后增元数据
+
+- 现象：新增恢复测试首次在“恢复后的 Artifact 元数据与备份不一致”处失败，生产代码已进入回滚分支。
+- 根因：测试增加了一个备份后的 Artifact，但 Fake MySQL 恢复只替换 dump 字节，没有像真实导入一样删除后增元数据，属于替身状态模型不完整。
+- 修复：Fake 导入原 dump 时同步将 Artifact 集合恢复到备份内容，再验证后增对象被删除；生产恢复断言保持不变。
+- 验证：MySQL 备份专项与既有 SQLite 备份专项共 15 项通过。
+
+### Git Bash 将容器备份路径改写为宿主路径
+
+- 现象：真实 MySQL dump 和清单创建成功，但后续 `verify` 报清单不存在，`/backups` 卷中也没有该目录；普通文件在同一卷可持久化。直接打印进程参数后显示目录已变成 `E:/git/Git/backups/...`。
+- 根因：Git Bash 的 MSYS 路径转换把命令行中的 `/backups/<名称>` 当成 Unix 宿主路径并改写为 Windows 路径，备份因此写入容器临时目录，容器删除后丢失；不是命名卷或 dump 失效。
+- 修复：验收脚本的每个 Docker subprocess 统一设置 `MSYS_NO_PATHCONV=1`，操作手册注明 Git Bash 的手动命令前缀；一次性服务使用 Python 模块 entrypoint，避免 `create` 被当成独立可执行文件。
+- 验证：同一备份目录可跨一次性容器执行 create/verify，普通文件与完整备份均保持在 `backup-data` 卷中。
+
+### 检查点恢复暂存跨卷导致原子替换失败
+
+- 现象：首次真实恢复在替换检查点时报 `Invalid cross-device link`，恢复流程随后回滚 MySQL 和对象；单文件系统单元测试此前通过。
+- 根因：检查点暂存文件最初放在 `backup-data` 卷，而目标位于 `agent-data` 卷，`os.replace` 只能在同一文件系统内原子移动。
+- 修复：暂存文件改为检查点目标目录下的 `.<名称>.restore-<事务ID>`，完成复制和完整性校验后再同卷替换；成功路径测试增加暂存与目标同目录断言。
+- 验证：真实 MySQL、S3 对象和检查点恢复完整通过，API/Worker 重启后任务与正文一致；相关 5 项 MySQL 备份测试通过。
+
+### Windows 恢复脚本按 GBK 读取容器 JSON 失败
+
+- 现象：首次自动恢复脚本在 Docker 输出包含中文清单时抛出 `UnicodeDecodeError: 'gbk' codec can't decode...`，随后 JSON 解析得到空 stdout；API/Worker 已由 finally 恢复。
+- 根因：Python `subprocess.run(text=True)` 在 Windows 默认使用本地 GBK，而容器输出固定为 UTF-8。
+- 修复：Docker subprocess 统一设置 `encoding="utf-8"` 和 `errors="replace"`，不让终端本地编码影响机器可读输出。
+- 验证：`backend/tests/compose_recovery.py` 完整通过，MySQL、S3 对象和检查点均恢复，演练备份默认清理。
+
 ### Jaeger v1 已停止维护且 Badger 新卷权限不足
 
 - 现象：初次使用 `jaegertracing/all-in-one:1.65.0` 时容器反复退出，日志显示 `/badger/key: permission denied`；启动日志同时明确 Jaeger v1 已停止维护。

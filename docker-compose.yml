@@ -199,6 +199,32 @@ services:
         condition: service_started
     restart: unless-stopped
 
+  backup:
+    build: ./backend
+    entrypoint: ["python", "-m", "app.mysql_backup"]
+    command: ["--help"]
+    profiles: ["tools"]
+    environment:
+      AGENT_DATABASE_URL: mysql+pymysql://agent:${AGENT_MYSQL_PASSWORD:-agent-demo-password}@mysql:3306/agent
+      AGENT_CHECKPOINT_DATABASE_URL: sqlite:////data/checkpoints.db
+      AGENT_ARTIFACT_STORAGE_PROVIDER: ${AGENT_ARTIFACT_STORAGE_PROVIDER:-s3}
+      AGENT_ARTIFACT_S3_BUCKET: ${AGENT_ARTIFACT_S3_BUCKET:-agent-artifacts}
+      AGENT_ARTIFACT_S3_REGION: us-east-1
+      AGENT_ARTIFACT_S3_ENDPOINT_URL: http://minio:9000
+      AGENT_ARTIFACT_STORAGE_TIMEOUT_SECONDS: 3
+      AWS_ACCESS_KEY_ID: ${AGENT_MINIO_ROOT_USER:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${AGENT_MINIO_ROOT_PASSWORD:-minio-demo-password}
+      AWS_EC2_METADATA_DISABLED: "true"
+    volumes:
+      - agent-data:/data
+      - backup-data:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      minio-init:
+        condition: service_completed_successfully
+    restart: "no"
+
   web:
     build:
       context: ./frontend
@@ -213,6 +239,7 @@ services:
 
 volumes:
   agent-data:
+  backup-data:
   jaeger-data:
   minio-data:
   mysql-data:

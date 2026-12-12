@@ -77,6 +77,8 @@ jobs:
         run: docker compose up --build -d --wait --wait-timeout 240
       - name: Verify storage, business and telemetry through nginx
         run: python backend/tests/compose_smoke.py
+      - name: Verify consistent MySQL, checkpoint and Artifact recovery
+        run: python backend/tests/compose_recovery.py
       - name: Show Compose logs on failure
         if: failure()
         run: docker compose logs --no-color

@@ -73,9 +73,9 @@ npm run dev
 
 拓扑包含 `mysql`（业务数据）、`redis`（共享认证状态与 Worker 协调）、`minio`（S3 Artifact）、
 `minio-init`（私有版本化 Bucket 初始化）、`migrate`（一次性 Alembic 迁移）、`api`（FastAPI，external 模式）、
-可横向扩展的 `worker`、`otel-collector`（OTLP 接收与双路导出）、`jaeger`（v2 查询 UI 与 Badger 持久化），以及 `web`。
+可横向扩展的 `worker`、`otel-collector`（OTLP 接收与双路导出）、`jaeger`（v2 查询 UI 与 Badger 持久化）、一次性 `backup`（tools profile），以及 `web`。
 上游 MinIO 社区镜像已停止公开分发，本地服务使用保持 MinIO API 和磁盘格式兼容的 `pgsty/silo`，客户端使用 `pgsty/mc`，均固定版本。
-LangGraph 检查点通过 `agent-data` 卷共享；MySQL、Redis、MinIO、Collector 文件导出和 Jaeger Badger 分别使用独立卷。
+LangGraph 检查点通过 `agent-data` 卷共享；MySQL、Redis、MinIO、备份、Collector 文件导出和 Jaeger Badger 分别使用独立卷。
 API/Worker 等待迁移、Redis 和 Bucket 初始化完成；Web 等待 API 健康。Worker 不指定固定 ID，可多实例运行。
 
 > 验证状态：MySQL 8.4、Redis 7、MinIO 兼容对象存储、OpenTelemetry Collector 和 Jaeger v2 均已完成真实容器业务联调；结果见 `PROGRESS.md`。
@@ -131,7 +131,7 @@ cd backend
 
 `.github/workflows/ci.yml` 定义四个任务：`backend`（pytest + Golden Set 全环节评估）、
 `frontend`（TypeScript + 生产构建）、`e2e`（Playwright Chromium，失败上传 test-results）和
-`compose`（完整 MySQL/Redis/MinIO/Collector/Jaeger 拓扑构建、真实售后与对象下载、双后端 Span 查询、Jaeger 持久化和 Collector 故障隔离，失败输出容器日志）。
+`compose`（完整拓扑构建、真实售后与对象下载、双后端 Span 查询、Jaeger 持久化、Collector 故障隔离，以及 MySQL/检查点/Artifact 一致恢复，失败输出容器日志）。
 Playwright 的 API/Worker 启动命令已按平台选择 Python 路径，本地 Windows 与 CI Ubuntu 均可运行。
 Compose 作业与本地共用 `backend/tests/compose_smoke.py`；该脚本已在真实环境通过，工作流 YAML 已校验。代码仓库为 `https://github.com/liangjingying/trycomorder_agent01`；[首次云端运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49024344073)的 backend、frontend、e2e、compose 四个作业均已通过。
 
@@ -218,27 +218,53 @@ JSONL 文件仅用于验收，Collector 重启会重新创建该文件；Jaeger 
 
 ## 5. 备份与恢复
 
-以下 CLI 适用于本地 SQLite 业务库与检查点。Compose 的 MySQL 业务库需要使用 MySQL 备份工具；
-其与 SQLite 检查点、Artifact 之间的一致恢复点自动化尚未实现。`jaeger-data` 仅保存观测数据，不纳入业务备份 CLI；需要保留 Trace 时应单独备份 Badger 卷，并先停止 Jaeger 以取得一致快照。
+本地 SQLite 使用 `python -m app.backup`；Compose MySQL 使用 `python -m app.mysql_backup` 对应的独立 `backup` 服务。两者都保存业务数据、LangGraph 检查点和 Artifact 正文，但清单格式彼此独立。`jaeger-data` 仅保存观测数据，不纳入业务备份；需要保留 Trace 时应单独备份 Badger 卷，并先停止 Jaeger 以取得一致快照。
+
+### 5.1 本地 SQLite 双库与 Artifact
 
 在 `backend` 目录：
 
 ```bat
 .venv\Scripts\python -m app.backup create
 .venv\Scripts\python -m app.backup verify --directory backups\<时间戳>
-```
-
-恢复前必须停止 API 与 Worker，并显式确认：
-
-```bat
 .venv\Scripts\python -m app.backup restore --directory backups\<时间戳> --yes
 ```
 
-备份格式 v2 在 `artifacts/` 中逐份保存数据库、文件和 S3 产物正文，并核对业务库元数据、清单与文件 SHA-256；旧 v1 双库备份仍可验证和恢复。文件/S3 恢复必须使用备份时的 provider、目录/Bucket 配置。真实 MinIO 对象已完成创建备份、删除当前对象、从备份恢复及正文一致性验证；该演练使用临时 SQLite 元数据快照验证 CLI 的对象闭环，不代表 MySQL 跨系统恢复点已实现。
+备份格式 v2 在 `artifacts/` 中逐份保存数据库、文件和 S3 产物正文，并核对业务库元数据、清单与文件 SHA-256；旧 v1 双库备份仍可验证和恢复。文件/S3 恢复必须使用备份时的 provider、目录/Bucket 配置。
+恢复保留 `.pre-restore-<事务ID>` 旧数据库与旧对象回滚副本。任一数据库或对象替换失败时，双库和已写对象都会回滚；恢复前缺失的对象可由备份补回。在线备份不形成跨系统全局原子恢复点，严格要求一致时创建前也须停止 API 与 Worker。
 
-恢复保留 `.pre-restore-<事务ID>` 旧数据库与旧对象回滚副本。任一数据库或对象替换失败时，双库和已写对象都会回滚；恢复前缺失的对象可由备份补回。备份含业务数据、账号哈希与产物正文，按敏感数据保护，不得提交版本库。
+### 5.2 Compose MySQL 一致备份与恢复
 
-在线备份不形成跨数据库与对象存储的全局原子恢复点；严格要求一致恢复点时，创建备份前也应停止 API 与 Worker。生产仍需对象版本化与异地备份。恢复后通过预览/下载的校验和检查确认完整性。
+`backup` 是 `tools` profile 下的一次性服务，使用包含 MySQL 客户端的后端镜像，挂载 `agent-data` 和独立 `backup-data` 卷。MySQL 使用 `--single-transaction` dump，检查点使用 SQLite Online Backup API，Artifact 逐份保存并校验 SHA-256；数据库口令仅通过 `MYSQL_PWD` 传给客户端，不进入命令参数或清单。
+
+创建前必须停止 API 与 Worker。`--quiesced` 是操作人员的停写确认，不是在线分布式锁：
+
+```bash
+docker compose stop api worker
+docker compose run --rm backup create --quiesced
+docker compose run --rm backup verify --directory <创建结果中的backup_directory>
+docker compose start api worker
+```
+
+默认目录为 `/backups/<UTC时间戳>`，创建结果包含 `backup_directory`。Git Bash 手动传绝对容器路径时使用 `MSYS_NO_PATHCONV=1 docker compose ...`，避免 MSYS 将其改写为宿主路径；`compose_recovery.py` 已内置处理。
+
+恢复会替换 MySQL、检查点和外部对象，必须再次停止写入并同时传入 `--yes`、`--quiesced`：
+
+```bash
+docker compose stop api worker
+docker compose run --rm backup restore --directory /backups/<时间戳> --yes --quiesced
+docker compose start api worker
+```
+
+恢复前先保存当前 MySQL dump、检查点和对象到 `/backups/.<名称>.rollback-<事务ID>`；任一系统恢复或恢复后验收失败时，三者都会回滚，后增且不在备份中的外部对象也会恢复。成功时保留该回滚目录供人工核查，失败且回滚成功时自动清理。恢复使用与备份相同的 Artifact provider、目录/Bucket 配置，并要求数据库迁移版本与当前代码一致。
+
+真实演练已覆盖：创建完成售后及 S3 周报，停写备份，删除 Artifact 元数据与对象、修改任务状态和检查点，再恢复并确认任务完成、正文一致及检查点版本还原。可重复执行：
+
+```bash
+python backend/tests/compose_recovery.py
+```
+
+该脚本自动停止/恢复 API 与 Worker，默认删除自己创建的演练备份；设置 `AGENT_RECOVERY_KEEP_BACKUP=1` 可保留。所有备份含业务数据、账号哈希与产物正文，应按敏感数据保护并配置异地副本，不得提交版本库。
 
 ## 6. 故障演练清单
 
@@ -257,7 +283,8 @@ JSONL 文件仅用于验收，Collector 重启会重新创建该文件；Jaeger 
 | MinIO 写入中断 | 待确认后停止 MinIO，再确认预约 | 报告失败、预约 Saga 取消、无 Artifact 元数据；恢复后可继续任务 | Compose 联调 |
 | Collector 中断 | 停止 Collector 后执行任务，再恢复 | 业务仍完成，恢复后新 Span 正常接收，父子关系与失败状态正确 | `backend/tests/compose_smoke.py` |
 | Jaeger 重启 | 查询成功/失败 Trace，重启后再次查询 | Badger 中旧 Trace 完整保留，API→Worker 父子关系与 ERROR 状态不变 | `backend/tests/compose_smoke.py` |
-| 备份中途失败 | 分别注入第二库、外部对象替换失败 | 双库与已写对象回滚，无半恢复状态 | `tests/test_backup.py` |
+| 备份中途失败 | 分别注入第二库、外部对象替换失败 | 双库与已写对象回滚，无半恢复状态 | `tests/test_backup.py` / `tests/test_mysql_backup.py` |
+| MySQL 一致恢复 | 停写后备份，删除 Artifact 元数据/对象并修改检查点，再恢复 | MySQL、S3 对象与检查点全部还原，API/Worker 恢复 | `backend/tests/compose_recovery.py` |
 
 ## 6.1 认证安全
 
@@ -321,6 +348,6 @@ JSONL 文件仅用于验收，Collector 重启会重新创建该文件；Jaeger 
 ## 7. 当前限制
 
 真实规划模型与向量服务未联调；生产对象存储高可用和分布式 Trace 存储尚未接入。
-MySQL 8.4、Redis 7、MinIO 兼容存储、OpenTelemetry Collector 与 Jaeger v2 已完成真实业务及故障演练，但生产高可用、MySQL 一致恢复点自动化尚未完成；
+MySQL 8.4、Redis 7、MinIO 兼容存储、OpenTelemetry Collector 与 Jaeger v2 已完成真实业务及故障演练，MySQL/检查点/Artifact 停写一致备份恢复已自动化并通过真实恢复；生产高可用尚未完成；
 Docker Compose 已完成真实构建、业务闭环和重启恢复验证，GitHub Actions 四个云端质量门禁均已通过；生产灰度与大规模压测未执行。上述事项完成前，
 不得将本系统视为生产就绪，高风险操作保持人工确认。
