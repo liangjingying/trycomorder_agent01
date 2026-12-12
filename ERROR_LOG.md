@@ -4,6 +4,20 @@
 
 ## 2026-12-13
 
+### 首次 GitHub 推送缺少可用凭据
+
+- 现象：本地 root commit 创建成功后，`git push -u origin main` 返回 `could not read Username for 'https://github.com': terminal prompts disabled`；本机没有 `gh`，全局 Git 身份与凭据配置为空。
+- 根因：远程读写权限已获用户授权，但本机尚未完成 GitHub 身份认证；禁用交互后无法请求账号密码。设备码模式在当前无 TTY 环境也返回无法提示。
+- 修复：提交身份仅在仓库级设置为 `liangjingying` 及其公开 noreply 地址；使用现有 Git Credential Manager 的 `--web` 浏览器授权，不在命令、聊天或仓库中传递个人访问令牌。
+- 验证：浏览器授权完成后推送 `main` 成功，本地跟踪 `origin/main`，远程 SHA 与本地 `ad59a54` 一致。
+
+### 首次暂存包含构建元数据和行尾空格
+
+- 现象：首次 `git diff --cached --check` 因初始迁移的 `Revises: ` 行尾空格退出 2；暂存清单还包含既有 `backend/proposal_one_agent.egg-info/`。
+- 根因：`.gitignore` 未覆盖 Python 构建元数据，历史 Alembic 模板留有一处行尾空格；在首次提交检查中发现，未进入 root commit。
+- 修复：迁移行尾空格删除，`.gitignore` 增加 `backend/*.egg-info/`，仅从索引移除既有 egg-info，保留本地文件。重新执行差异检查、敏感文件名与大文件检查。
+- 验证：最终 124 个文件通过检查，无超过 10 MiB 文件、敏感后缀文件或 egg-info；首次 GitHub Actions 四个作业全部成功。
+
 ### MinIO 上游镜像停止公开分发导致首次拉取失败
 
 - 现象：Compose 首次拉取 `minio/minio` 与 `minio/mc` 返回 repository does not exist；改用旧 `quay.io/minio` 地址及 latest 也返回 no such manifest，无法启动对象存储。

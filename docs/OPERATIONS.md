@@ -133,7 +133,7 @@ cd backend
 `frontend`（TypeScript + 生产构建）、`e2e`（Playwright Chromium，失败上传 test-results）和
 `compose`（完整 MySQL/Redis/MinIO/Collector 拓扑构建、真实售后与对象下载、Span 接收和 Collector 故障隔离，失败输出容器日志）。
 Playwright 的 API/Worker 启动命令已按平台选择 Python 路径，本地 Windows 与 CI Ubuntu 均可运行。
-Compose 作业与本地共用 `backend/tests/compose_smoke.py`；该脚本已在真实环境通过，工作流 YAML 已校验，GitHub Actions 云端尚未实际运行。
+Compose 作业与本地共用 `backend/tests/compose_smoke.py`；该脚本已在真实环境通过，工作流 YAML 已校验。代码仓库为 `https://github.com/liangjingying/trycomorder_agent01`；[首次云端运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49024344073)的 backend、frontend、e2e、compose 四个作业均已通过。
 
 ## 4.2 知识库运营
 
@@ -316,5 +316,5 @@ Smoke 通过 nginx 执行真实售后和不存在订单任务，核对对象正�
 
 真实规划模型与向量服务未联调；生产对象存储高可用和具备持久化查询能力的 Trace 后端尚未接入。
 MySQL 8.4、Redis 7、MinIO 兼容存储与 OpenTelemetry Collector 已完成真实业务及故障演练，但生产高可用、MySQL 一致恢复点自动化尚未完成；
-Docker Compose 已完成真实构建、业务闭环和重启恢复验证，GitHub Actions 云端 CI 尚未运行；生产灰度与大规模压测未执行。上述事项完成前，
+Docker Compose 已完成真实构建、业务闭环和重启恢复验证，GitHub Actions 四个云端质量门禁均已通过；生产灰度与大规模压测未执行。上述事项完成前，
 不得将本系统视为生产就绪，高风险操作保持人工确认。
