@@ -61,6 +61,7 @@ def wait_for_api():
 
 
 def main():
+    compose("--profile", "tools", "build", "backup")
     token = login()
     task = run_goal(token, "查询订单 SO-1002，执行售后并生成周报", "completed")
     artifact = task["artifacts"][0]

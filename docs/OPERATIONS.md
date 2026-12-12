@@ -240,6 +240,7 @@ JSONL 文件仅用于验收，Collector 重启会重新创建该文件；Jaeger 
 创建前必须停止 API 与 Worker。`--quiesced` 是操作人员的停写确认，不是在线分布式锁：
 
 ```bash
+docker compose --profile tools build backup
 docker compose stop api worker
 docker compose run --rm --entrypoint python backup -m app.mysql_backup create --quiesced
 docker compose run --rm --entrypoint python backup -m app.mysql_backup verify --directory <创建结果中的backup_directory>

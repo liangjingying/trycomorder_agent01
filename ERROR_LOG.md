@@ -11,11 +11,11 @@
 - 修复：Fake 导入原 dump 时同步将 Artifact 集合恢复到备份内容，再验证后增对象被删除；生产恢复断言保持不变。
 - 验证：MySQL 备份专项与既有 SQLite 备份专项共 15 项通过。
 
-### 一次性备份命令受 Compose 默认参数拼接差异影响
+### 一次性备份命令入口与构建日志污染 JSON 输出
 
-- 现象：本地初次执行曾把 `create` 当成可执行文件；改为模块 entrypoint 后本地可用，但首次云端恢复作业在 create 阶段返回码 0、stdout 却不是 JSON，其余三个作业成功。
-- 根因：`backup` 服务同时设置模块 entrypoint 和默认 `--help`，不同 Compose 版本对 `run` 子命令与默认 command 的拼接行为不一致，可能只显示帮助而没有执行备份。
-- 修复：CI 与操作手册统一显式使用 `--entrypoint python backup -m app.mysql_backup <子命令>`，不依赖服务默认 command；非 JSON 输出会连同 stderr 直接报错。
+- 现象：本地初次执行曾把 `create` 当成可执行文件；改为模块 entrypoint 后本地可用。云端恢复作业随后在 create 阶段无法解析 JSON，完整输出显示 BuildKit 日志先于实际清单，备份本身已经执行，其余三个作业成功。
+- 根因：有两个独立问题：初始一次性服务入口不能直接识别子命令；另外 `docker compose run` 在云端首次构建 backup 镜像时把构建日志写入 stdout，机器读取不能假设输出天然只有 JSON。
+- 修复：CI 与操作手册统一显式使用 `--entrypoint python backup -m app.mysql_backup <子命令>`；恢复演练先执行 `docker compose --profile tools build backup`，预构建后直接运行一次性命令，非 JSON 输出连同 stderr 直接报错。`docker compose run` 没有 `--no-build` 选项，未采用该无效参数。
 - 验证：修正后的完整本地恢复再次通过，云端复验见后续 Actions。
 
 ### Git Bash 将容器备份路径改写为宿主路径
