@@ -27,8 +27,21 @@ def compose(*args, input_text=None, capture_output=False):
 
 
 def backup_command(*args):
-    result = compose("run", "--rm", "backup", *args, capture_output=True)
-    return json.loads(result.stdout)
+    result = compose(
+        "run",
+        "--rm",
+        "--entrypoint",
+        "python",
+        "backup",
+        "-m",
+        "app.mysql_backup",
+        *args,
+        capture_output=True,
+    )
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Backup command did not return JSON: {result.stdout}\n{result.stderr}") from exc
 
 
 def backup_python(script, *args):

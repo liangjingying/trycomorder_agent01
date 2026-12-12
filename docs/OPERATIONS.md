@@ -241,8 +241,8 @@ JSONL 文件仅用于验收，Collector 重启会重新创建该文件；Jaeger 
 
 ```bash
 docker compose stop api worker
-docker compose run --rm backup create --quiesced
-docker compose run --rm backup verify --directory <创建结果中的backup_directory>
+docker compose run --rm --entrypoint python backup -m app.mysql_backup create --quiesced
+docker compose run --rm --entrypoint python backup -m app.mysql_backup verify --directory <创建结果中的backup_directory>
 docker compose start api worker
 ```
 
@@ -252,7 +252,7 @@ docker compose start api worker
 
 ```bash
 docker compose stop api worker
-docker compose run --rm backup restore --directory /backups/<时间戳> --yes --quiesced
+docker compose run --rm --entrypoint python backup -m app.mysql_backup restore --directory /backups/<时间戳> --yes --quiesced
 docker compose start api worker
 ```
 
