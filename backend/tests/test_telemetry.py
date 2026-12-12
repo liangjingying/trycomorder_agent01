@@ -44,6 +44,8 @@ def test_otel_exports_correlated_api_worker_graph_and_tool_spans(client, monkeyp
         assert all(format(span.context.trace_id, "032x") == expected_trace_id for span in task_spans)
         assert all(span.attributes.get("app.trace_id") == task["trace_id"] for span in task_spans)
         by_name = {span.name: span for span in task_spans}
+        assert by_name["api.tasks.create"].parent is None
+        assert by_name["worker.execute"].parent.span_id == by_name["api.tasks.create"].context.span_id
         assert by_name["orchestrator.run"].parent.span_id == by_name["worker.execute"].context.span_id
         assert by_name["tool.get_order"].parent.span_id == by_name["orchestrator.node.query_order"].context.span_id
 

@@ -4,12 +4,15 @@ import os
 import subprocess
 import tempfile
 import time
+from http.client import HTTPException
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
 BASE_URL = os.environ.get("AGENT_SMOKE_BASE_URL", "http://127.0.0.1:8080")
+JAEGER_URL = os.environ.get("AGENT_JAEGER_BASE_URL", "http://127.0.0.1:16686")
 REQUIRED_SPANS = {
     "api.tasks.create",
     "worker.execute",
@@ -116,6 +119,45 @@ def read_exported_spans():
     return spans
 
 
+def read_jaeger_spans(task):
+    trace_id = task["trace_id"].replace("-", "")
+    with urlopen(f"{JAEGER_URL}/api/traces/{trace_id}", timeout=10) as response:
+        payload = json.load(response)
+    if not payload.get("data"):
+        return []
+    trace = payload["data"][0]
+    spans = []
+    for span in trace["spans"]:
+        attributes = {tag["key"]: tag["value"] for tag in span.get("tags", [])}
+        parent = next((ref["spanID"] for ref in span.get("references", []) if ref["refType"] == "CHILD_OF"), "")
+        process = trace["processes"][span["processID"]]
+        spans.append(
+            {
+                "name": span["operationName"],
+                "traceId": span["traceID"],
+                "spanId": span["spanID"],
+                "parentSpanId": parent,
+                "attributes": attributes,
+                "resource": {"service.name": process["serviceName"]},
+                "status": {"code": 2 if attributes.get("error") is True else 0},
+            }
+        )
+    return spans
+
+
+def wait_for_jaeger(tasks):
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        try:
+            spans = [span for task in tasks for span in read_jaeger_spans(task)]
+            if all(REQUIRED_SPANS.issubset({span["name"] for span in task_spans(spans, task)}) for task in tasks):
+                return spans
+        except (HTTPError, URLError, HTTPException, TimeoutError, json.JSONDecodeError):
+            pass
+        time.sleep(1)
+    raise AssertionError("Jaeger did not return the required persisted spans before the deadline.")
+
+
 def task_spans(spans, task):
     return [span for span in spans if span["attributes"].get("app.task_id") == task["id"]]
 
@@ -138,6 +180,8 @@ def verify_trace_graph(spans, task):
     by_name = {span["name"]: span for span in selected}
     expected_trace_id = task["trace_id"].replace("-", "")
     assert all(span["traceId"] == expected_trace_id for span in selected)
+    assert not by_name["api.tasks.create"].get("parentSpanId")
+    assert by_name["worker.execute"]["parentSpanId"] == by_name["api.tasks.create"]["spanId"]
     assert by_name["orchestrator.run"]["parentSpanId"] == by_name["worker.execute"]["spanId"]
     assert by_name["tool.get_order"]["parentSpanId"] == by_name["orchestrator.node.query_order"]["spanId"]
     services = {span["resource"].get("service.name") for span in selected}
@@ -167,6 +211,16 @@ def main():
     for task in (completed, failed):
         verify_trace_graph(initial_spans, task)
     verify_failed_trace(initial_spans, failed)
+    jaeger_initial = wait_for_jaeger([completed, failed])
+    for task in (completed, failed):
+        verify_trace_graph(jaeger_initial, task)
+    verify_failed_trace(jaeger_initial, failed)
+
+    subprocess.run(["docker", "compose", "restart", "jaeger"], check=True)
+    persisted_spans = wait_for_jaeger([completed, failed])
+    for task in (completed, failed):
+        verify_trace_graph(persisted_spans, task)
+    verify_failed_trace(persisted_spans, failed)
 
     subprocess.run(["docker", "compose", "stop", "otel-collector"], check=True)
     try:
@@ -177,6 +231,8 @@ def main():
 
     spans = wait_for_spans([recovered])
     verify_trace_graph(spans, recovered)
+    recovered_jaeger = wait_for_jaeger([recovered])
+    verify_trace_graph(recovered_jaeger, recovered)
     print(
         json.dumps(
             {
@@ -186,6 +242,8 @@ def main():
                 "collector_recovery_task": recovered["id"],
                 "artifact": artifact,
                 "telemetry_spans": len(spans),
+                "jaeger_persistence": "passed",
+                "jaeger_spans": len(persisted_spans),
                 "status": "passed",
             }
         )

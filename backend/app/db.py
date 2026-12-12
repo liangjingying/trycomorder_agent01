@@ -34,6 +34,7 @@ def migrate_local_schema() -> None:
     additions = {
         "tasks": {
             "trace_id": "VARCHAR(36)",
+            "trace_parent_span_id": "VARCHAR(16)",
             "tenant_id": "VARCHAR(64) NOT NULL DEFAULT 'tenant-a'",
             "user_id": "VARCHAR(36) NOT NULL DEFAULT 'user-operator'",
             "event_seq": "INTEGER NOT NULL DEFAULT 0",

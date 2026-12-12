@@ -55,7 +55,7 @@ def get_tracer() -> trace.Tracer:
     return trace.get_tracer("proposal-one-agent")
 
 
-def _task_context(trace_id: str):
+def _task_context(trace_id: str, parent_span_id: str | None, new_root: bool):
     try:
         otel_trace_id = uuid.UUID(trace_id).int
     except ValueError as exc:
@@ -63,10 +63,18 @@ def _task_context(trace_id: str):
     current = trace.get_current_span().get_span_context()
     if current.is_valid and current.trace_id == otel_trace_id:
         return None
+    if new_root:
+        return None
+    try:
+        span_id = int(parent_span_id, 16) if parent_span_id else random.getrandbits(64)
+    except ValueError as exc:
+        raise ValueError("父 Span ID 必须是 16 位十六进制字符串。") from exc
+    if not 1 <= span_id <= 0xFFFFFFFFFFFFFFFF:
+        raise ValueError("父 Span ID 必须是有效的 64 位标识。")
     parent = trace.NonRecordingSpan(
         SpanContext(
             trace_id=otel_trace_id,
-            span_id=random.getrandbits(64),
+            span_id=span_id,
             is_remote=True,
             trace_flags=TraceFlags(TraceFlags.SAMPLED),
         )
@@ -79,9 +87,11 @@ def observed_span(
     name: str,
     *,
     trace_id: str | None = None,
+    parent_span_id: str | None = None,
+    new_root: bool = False,
     attributes: dict | None = None,
 ) -> Iterator[trace.Span]:
-    context = _task_context(trace_id) if trace_id else None
+    context = _task_context(trace_id, parent_span_id, new_root) if trace_id else None
     with get_tracer().start_as_current_span(
         name,
         context=context,

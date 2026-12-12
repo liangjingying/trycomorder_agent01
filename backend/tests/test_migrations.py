@@ -133,6 +133,7 @@ def test_legacy_database_is_baselined_without_losing_business_data(tmp_path):
         indexes = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
     assert task["goal"] == "legacy goal"
     assert task["trace_id"] == "task-legacy"
+    assert task["trace_parent_span_id"] is None
     assert task["tenant_id"] == "tenant-a"
     assert task["event_seq"] == 2
     assert order["tenant_id"] == "tenant-a"
@@ -164,6 +165,7 @@ def test_mysql_migration_sql_can_be_rendered_without_a_server():
     assert result.returncode == 0, result.stdout + result.stderr
     assert "CREATE TABLE tasks" in result.stdout
     assert "CREATE TABLE knowledge_documents" in result.stdout
+    assert "trace_parent_span_id" in result.stdout
 
 
 def test_check_rejects_an_unversioned_database(tmp_path):

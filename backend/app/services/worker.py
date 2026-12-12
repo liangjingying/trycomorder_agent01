@@ -142,6 +142,7 @@ class PersistentWorker:
             task = db.get(Task, task_id)
             resume = bool(task and task.confirmation_key)
             trace_id = task.trace_id if task else None
+            trace_parent_span_id = task.trace_parent_span_id if task else None
         token = current_worker_id.set(self.id)
         owner_token = current_worker_owner.set(self.owner)
         self._coordination_errors.pop(task_id, None)
@@ -149,6 +150,7 @@ class PersistentWorker:
         with observed_span(
             "worker.execute",
             trace_id=trace_id,
+            parent_span_id=trace_parent_span_id,
             attributes={
                 "app.task_id": task_id,
                 "app.component": "worker",

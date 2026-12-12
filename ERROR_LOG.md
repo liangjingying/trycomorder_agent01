@@ -4,6 +4,27 @@
 
 ## 2026-12-13
 
+### Jaeger v1 已停止维护且 Badger 新卷权限不足
+
+- 现象：初次使用 `jaegertracing/all-in-one:1.65.0` 时容器反复退出，日志显示 `/badger/key: permission denied`；启动日志同时明确 Jaeger v1 已停止维护。
+- 根因：v1 与 v2 镜像均以非 root UID `10001` 运行，新建命名卷默认属主为 root；同时初版选择了已 EOL 的 v1，且 v2 不再兼容 v1 的环境变量配置方式。
+- 修复：改用 `jaegertracing/jaeger:2.20.0`，新增 `deploy/jaeger-config.yaml` 声明 OTLP receiver、查询扩展和 Badger 持久化；`jaeger-init` 仅负责将 `jaeger-data` 卷赋权给 `10001:10001`，保留期设置为 168 小时。
+- 验证：Jaeger v2 正常启动，Badger 初始化成功，真实 API/Worker Span 可通过 `/api/traces/{traceID}` 查询，重启后旧 Trace 保持完整。
+
+### Jaeger 验收脚本误用字段名并未覆盖重启断连
+
+- 现象：首轮 Jaeger smoke 在读取父子引用时抛出 `KeyError: 'spanId'`；修正后，Jaeger 重启瞬间又出现 `RemoteDisconnected`，导致等待逻辑提前退出。
+- 根因：Jaeger JSON 的 Span 引用字段与顶层一样使用 `spanID`，不是 OTLP JSON 的 `spanId`；HTTP 库在进程重启时可能直接断开连接，该异常不属于 `HTTPError` 或 `URLError`。
+- 修复：引用读取改为 `spanID`，等待重试增加 `HTTPException` 与 `TimeoutError`；保留原有 HTTP、URL 和部分 JSON 写入重试。
+- 验证：成功/失败 Trace 的 API→Worker→编排→工具父子关系与 ERROR 状态均通过，Jaeger 重启后同一批 Trace 再次查询成功；独立全新环境也通过同一 smoke。
+
+### 随机远程父节点导致 Jaeger 显示 Incomplete
+
+- 现象：首次真实 Jaeger 页面虽然显示 API 和 Worker 的 16 个 Span，但标记 Incomplete，并警告父 Span 不在链路中；增加真实父节点断言的首轮单元测试还发现 API 的 `app.trace_id` 属性与最终任务 Trace ID 不一致。
+- 根因：原实现为保持任务 UUID 对应的 Trace ID，在 API 和 Worker 各自生成未导出的随机 64 位父 Span ID，形成悬空引用；改为真实 API 根 Span 后，SDK 生成的新 Trace ID 已写回任务，但 Span 属性仍是创建前的旧 UUID。
+- 修复：新增 `tasks.trace_parent_span_id` 可空字段及第五轮迁移；API 根 Span 使用实际 Trace ID、持久化真实 Span ID 并同步更新 `app.trace_id` 属性，Worker 使用该父 ID 恢复跨进程上下文。内存测试增加 API 根节点无父引用和 Worker 父 ID 等于 API Span ID，Compose 同时检查文件与 Jaeger。
+- 验证：20 项遥测/迁移/Worker 定向测试通过；真实 MySQL 升级至 `d8f3a6c50b21`，完整 Compose smoke 通过；Chromium 显示 2 服务、16 Span、深度 5，无 Incomplete 和页面脚本错误。
+
 ### 首次 GitHub 推送缺少可用凭据
 
 - 现象：本地 root commit 创建成功后，`git push -u origin main` 返回 `could not read Username for 'https://github.com': terminal prompts disabled`；本机没有 `gh`，全局 Git 身份与凭据配置为空。

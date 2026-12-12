@@ -1,5 +1,6 @@
 import asyncio
 import json
+import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
 from typing import Literal
@@ -450,12 +451,18 @@ def create_task(
     with observed_span(
         "api.tasks.create",
         trace_id=task.trace_id,
+        new_root=True,
         attributes={
             "app.task_id": task.id,
             "app.component": "api",
             "app.tenant_id": task.tenant_id,
         },
-    ):
+    ) as span:
+        span_context = span.get_span_context()
+        if span_context.is_valid:
+            task.trace_id = str(uuid.UUID(int=span_context.trace_id))
+            task.trace_parent_span_id = f"{span_context.span_id:016x}"
+            span.set_attribute("app.trace_id", task.trace_id)
         audit(
             db,
             tenant_id=user.tenant_id,

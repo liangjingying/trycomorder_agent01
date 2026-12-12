@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-第一阶段本地闭环、第二阶段 LangGraph 纵向切片、第三阶段本地知识检索闭环，以及认证、多租户、RBAC 和审计专项已完成。阶段四已完成“业务适配器与工具可靠执行”“持久化 Worker 租约、取消传播与恢复”“独立 Worker 进程”“只读 DAG 并行与并发事件序号”，以及“预约 Saga 补偿执行”五个增量。阶段五已完成 AG-UI 事件映射、任务运行摘要、人工接管和失败任务安全重试。阶段六已完成版本化售后 Skill 注册与真实执行接入；MCP 仍等待真实外部工具服务需求，不做虚假集成。阶段七已完成内部端到端 Trace 关联、链路查询、故障定位、任务级时间线、具备租户隔离的跨任务运行观测看板，以及可配置的 OpenTelemetry OTLP HTTP 导出；本地 SQLite 双库备份、校验、恢复与中途故障回滚演练也已完成；阶段七本轮新增 Alembic 正式迁移、既有 SQLite 无损基线升级、非 SQLite 未迁移启动门禁、MySQL 驱动与离线 DDL 验证，以及 MySQL 8.4 真实迁移、完整业务、双 Worker 并发和故障恢复联调；本轮新增可选 Redis 共享登录限流与令牌撤销，具备原子计数、TTL、跨实例语义及故障关闭；新增可选 Redis Worker 租约锁与取消信号，保留数据库业务状态权威和默认协调模式，FakeRedis 与真实 Redis 7 的刷新/撤销、取消信号、故障关闭及多 Worker 协调均已验证；本轮新增短期访问令牌、HttpOnly 刷新 Cookie、数据库/Redis 刷新令牌原子轮换、重放族撤销、跨标签页协调和前端自动刷新，真实企业身份源尚未接入；新增 API/前端 CSP 与安全响应头及恶意文本 XSS 回归；本轮新增可配置 HTTP 业务适配器，具备租户/认证请求头、严格回执 Schema、写幂等键、权威状态验收与远程 Saga 补偿，真实企业业务服务尚未联调；本轮新增 database/filesystem/S3 三种 Artifact 存储、元数据迁移、SHA-256 完整性验收和写入失败补偿，真实 MinIO 兼容对象存储已完成业务、故障与备份恢复联调；备份格式 v2 已纳入数据库/文件/S3 产物正文、清单校验和双库/对象中途失败双回滚。阶段八已完成 Golden Set 评估框架、结果与轨迹分离的确定性评估、指标聚合与 legacy 基线对比、Badcase 归因与回归集闭环，并持续扩充：当前 25 个任务样本覆盖正常、边界、对抗、故障、回归五类（含提示注入、工具超时、Saga 补偿、检索故障、人工接管、失败重试血缘、入队后 Skill 禁用及 HTTP 权威验收/故障），本地规则模式 25/25 通过；7 个检索样本全部通过且越权召回为 0；16 任务混合负载与 8 次并发确认压测通过，预约副作用恰好为 1；可评审维度质量框架已落地（答案完整性、证据一致性、周报质量），确定性评审 9 项通过，真实模型评审未配置时明确标记未评审，人工校准抽样与一致率计算就绪。Docker Compose 已扩展为 MySQL/Redis/MinIO/Collector/migrate/web/api/worker 完整拓扑并实际构建，通过完整售后、对象完整性、真实 Span 接收、生产浏览器、双 Worker 并发、单 Worker 故障接管、依赖故障隔离及重启验证；操作手册已同步。GitHub Actions CI 质量门禁（后端测试 + Golden Set 评估 + 前端构建 + 浏览器 e2e + MySQL/Redis/MinIO/Collector Compose smoke）已编写，Compose smoke 已在本地复验，首次云端四个作业均已通过。真实 Collector 已完成 Span 接收与故障隔离联调；生产级对象存储、持久化 Trace 后端、真实模型/向量服务联调及生产灰度压测仍待后续实现。更多业务补偿和真实外部业务系统接入也仍待后续实现。当前支持单订单查询、带引用的企业知识 FAQ、使用版本化政策的完整售后流程，以及带版本/ACL/有效期管理和检索预览的知识库运营后台。
+第一阶段本地闭环、第二阶段 LangGraph 纵向切片、第三阶段本地知识检索闭环，以及认证、多租户、RBAC 和审计专项已完成。阶段四已完成“业务适配器与工具可靠执行”“持久化 Worker 租约、取消传播与恢复”“独立 Worker 进程”“只读 DAG 并行与并发事件序号”，以及“预约 Saga 补偿执行”五个增量。阶段五已完成 AG-UI 事件映射、任务运行摘要、人工接管和失败任务安全重试。阶段六已完成版本化售后 Skill 注册与真实执行接入；MCP 仍等待真实外部工具服务需求，不做虚假集成。阶段七已完成内部端到端 Trace 关联、链路查询、故障定位、任务级时间线、具备租户隔离的跨任务运行观测看板，以及可配置的 OpenTelemetry OTLP HTTP 导出；本地 SQLite 双库备份、校验、恢复与中途故障回滚演练也已完成；阶段七本轮新增 Alembic 正式迁移、既有 SQLite 无损基线升级、非 SQLite 未迁移启动门禁、MySQL 驱动与离线 DDL 验证，以及 MySQL 8.4 真实迁移、完整业务、双 Worker 并发和故障恢复联调；本轮新增可选 Redis 共享登录限流与令牌撤销，具备原子计数、TTL、跨实例语义及故障关闭；新增可选 Redis Worker 租约锁与取消信号，保留数据库业务状态权威和默认协调模式，FakeRedis 与真实 Redis 7 的刷新/撤销、取消信号、故障关闭及多 Worker 协调均已验证；本轮新增短期访问令牌、HttpOnly 刷新 Cookie、数据库/Redis 刷新令牌原子轮换、重放族撤销、跨标签页协调和前端自动刷新，真实企业身份源尚未接入；新增 API/前端 CSP 与安全响应头及恶意文本 XSS 回归；本轮新增可配置 HTTP 业务适配器，具备租户/认证请求头、严格回执 Schema、写幂等键、权威状态验收与远程 Saga 补偿，真实企业业务服务尚未联调；本轮新增 database/filesystem/S3 三种 Artifact 存储、元数据迁移、SHA-256 完整性验收和写入失败补偿，真实 MinIO 兼容对象存储已完成业务、故障与备份恢复联调；备份格式 v2 已纳入数据库/文件/S3 产物正文、清单校验和双库/对象中途失败双回滚。阶段八已完成 Golden Set 评估框架、结果与轨迹分离的确定性评估、指标聚合与 legacy 基线对比、Badcase 归因与回归集闭环，并持续扩充：当前 25 个任务样本覆盖正常、边界、对抗、故障、回归五类（含提示注入、工具超时、Saga 补偿、检索故障、人工接管、失败重试血缘、入队后 Skill 禁用及 HTTP 权威验收/故障），本地规则模式 25/25 通过；7 个检索样本全部通过且越权召回为 0；16 任务混合负载与 8 次并发确认压测通过，预约副作用恰好为 1；可评审维度质量框架已落地（答案完整性、证据一致性、周报质量），确定性评审 9 项通过，真实模型评审未配置时明确标记未评审，人工校准抽样与一致率计算就绪。Docker Compose 已扩展为 MySQL/Redis/MinIO/Collector/Jaeger/migrate/web/api/worker 完整拓扑并实际构建，通过完整售后、对象完整性、双后端真实 Span 查询与持久化、生产浏览器、双 Worker 并发、单 Worker 故障接管、依赖故障隔离及重启验证；操作手册已同步。GitHub Actions CI 质量门禁（后端测试 + Golden Set 评估 + 前端构建 + 浏览器 e2e + MySQL/Redis/MinIO/Collector/Jaeger Compose smoke）已编写，Compose smoke 已在本地复验，首次云端四个作业均已通过。真实 Collector 与 Jaeger v2 已完成 Span 接收、完整父子链路、持久化与故障隔离联调；生产级对象存储、分布式 Trace 存储、真实模型/向量服务联调及生产灰度压测仍待后续实现。更多业务补偿和真实外部业务系统接入也仍待后续实现。当前支持单订单查询、带引用的企业知识 FAQ、使用版本化政策的完整售后流程，以及带版本/ACL/有效期管理和检索预览的知识库运营后台。
 
 默认配置为 `LangGraph + 规则规划器 + 离线 BM25`，不需要模型即可运行。所有业务页面和 API 现在需要登录。OpenAI 兼容规划模型和向量适配器已经实现并通过本地 Mock/替身测试，但尚未使用真实模型或向量服务联调，不应视为真实外部服务验收已通过。
 
@@ -220,6 +220,14 @@
 - 提交前排除虚拟环境、依赖目录、数据库、测试输出、评估报告和 `egg-info`；124 个文件均通过敏感文件名和 10 MiB 大小检查，没有提交访问令牌。
 - [首次 GitHub Actions 运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49024344073)全部成功：backend（187 项测试与 Golden Set 全环节）、frontend（TypeScript/生产构建）、e2e（16 项 Chromium）和 compose（MySQL/Redis/MinIO/Collector 真实业务与遥测 smoke）四个作业均为 success。
 
+### 阶段七第十三增量：Jaeger v2 持久化与跨进程完整链路（2026-12-13）
+
+- Compose 新增 Jaeger v2.20.0、声明式 Badger 存储、168 小时本地保留期和独立 `jaeger-data` 卷；Collector 同时导出 JSONL 验收文件与 Jaeger OTLP HTTP。Jaeger UI/查询 API 默认位于 `http://127.0.0.1:16686`，非 root 数据卷由独立初始化容器赋权。
+- 初次接入使用的 Jaeger v1 已停止维护且新卷权限不足，实际启动失败后切换到受支持的 v2，并验证配置、Badger 初始化、真实接收和查询；详见 `ERROR_LOG.md`。
+- 新增第五轮 Alembic 迁移 `d8f3a6c50b21`，为任务增加可空 `trace_parent_span_id`。遥测开启时，API 根 Span 使用实际 Trace ID 并持久化真实 Span ID；Worker 据此恢复父上下文，形成 API→Worker→编排→工具完整父子链路。遥测关闭时保留原任务 UUID，旧任务父字段为 NULL。
+- Compose smoke 同时检查 Collector 文件和 Jaeger 查询结果，新增 API 根节点无父引用、Worker 父节点等于 API Span ID、失败 ERROR 状态、Jaeger 重启前后同一 Trace 可查询等断言；独立全新数据卷已通过 Badger 持久化、业务与 Collector 故障隔离验收。
+- 使用真实 Chromium 打开 Jaeger 链路页面，确认 2 个服务、16 个 Span、深度 5 的完整时间线，无 Incomplete 标记，页面脚本错误为 0。首轮发现的随机父节点缺失和 `app.trace_id` 属性不一致均已修复并加入回归。
+
 ### 阶段七第五增量：正式数据库迁移与 MySQL 启动路径（2026-11-25）
 
 - 新增 Alembic 配置、完整初始结构迁移和旧 SQLite 约束规范化迁移；`python -m app.migrate upgrade/current/check` 提供升级、版本查询和最新版本检查。
@@ -373,6 +381,7 @@
 - 可评审维度质量与人工校准：`backend/app/evaluation/judge.py`
 - Docker 交付物：`docker-compose.yml`、`backend/Dockerfile`、`frontend/Dockerfile`、`frontend/nginx.conf`
 - Collector 配置：`deploy/otel-collector-config.yaml`
+- Jaeger v2/Badger 配置：`deploy/jaeger-config.yaml`
 - 真实 Compose 业务、对象存储与遥测验收：`backend/tests/compose_smoke.py`
 - 操作手册与故障演练清单：`docs/OPERATIONS.md`
 - 评估运行器：`backend/app/evaluation/runner.py`
@@ -480,16 +489,16 @@ Worker 默认使用 `AGENT_WORKER_COORDINATION_PROVIDER=database`。设置为 `r
 - 前端依赖：React、Vite、TypeScript、Lucide React。
 - 浏览器验证：Playwright 和 Chromium。
 
-Docker Desktop 与 Docker Engine 29.9.3 已安装并实际运行 Compose；MySQL 8.4、Redis 7、PGSTY Silo（MinIO 兼容）和 OpenTelemetry Collector 均已通过真实容器联调。
+Docker Desktop 与 Docker Engine 29.9.3 已安装并实际运行 Compose；MySQL 8.4、Redis 7、PGSTY Silo（MinIO 兼容）、OpenTelemetry Collector 和 Jaeger v2 均已通过真实容器联调。
 
 ## 验证结果
 
 - 后端测试：187 项通过，覆盖阶段二至阶段七既有闭环、阶段八评估与认证安全专项、知识文档管理与并发确认回归、5 项 Alembic 迁移/MySQL 离线 DDL 专项、7 项 Redis 共享认证状态专项、7 项刷新轮换/重放/清理专项、2 项 Web 安全响应头专项、9 项 Redis Worker 协调专项、8 项 HTTP 业务适配器专项、4 项 HTTP Golden Set 真实执行专项、6 项 Artifact 对象存储专项、累计 10 项双库/对象备份恢复专项，以及 MySQL 无 RETURNING 事件序号、工具任务行锁顺序和 S3 超时迟到写入清理回归；Worker 取消传播、短租约终态释放、HTTP 权威验收、刷新并发、过期清理、安全响应头与浏览器环境隔离等修复保持通过（详见 `ERROR_LOG.md`）。
 - Golden Set 评估：本地规则模式 25/25 通过（正常 6、边界 3、对抗 6、故障 8、回归 2），结果正确率与轨迹正确率均 100%，引用正确率 100%，人工转接率 4.0%（接管样本）；相对 legacy 基线无回归样本。报告输出至 `backend/.evaluation/evaluation-report.md`（运行产物，已被 gitignore，可用 CLI 重新生成）。
 - 检索质量：7/7 通过，版本正确率 100%，越权召回 0。
-- 本地压测：16 个混合任务全部到达预期终态，事件序号错误 0，本轮吞吐约 1.38 任务/秒；8 次并发相同幂等键确认仅产生 1 个预约，压测结论通过。真实 MySQL/Redis 的 32 任务混合负载、48 任务故障接管和 tenant-b 8 路确认另见阶段七第十一增量。
+- 本地压测：16 个混合任务全部到达预期终态，事件序号错误 0，本轮吞吐约 1.98 任务/秒；8 次并发相同幂等键确认仅产生 1 个预约，压测结论通过。真实 MySQL/Redis 的 32 任务混合负载、48 任务故障接管和 tenant-b 8 路确认另见阶段七第十一增量。
 - 质量评审：确定性评审 9 项全部通过（FAQ 答案完整性/证据一致性、本地与 HTTP 售后周报质量）；真实模型评审未配置时明确标记未评审，人工校准抽样与一致率计算已就绪。
-- Docker 交付物：使用 Docker 29.9.3 完成 MySQL/Redis/MinIO/Collector/migrate/web/api/worker 镜像构建与真实运行；通过完整售后、S3 对象下载/篡改/丢失/停机补偿/备份恢复、Collector 实际 Span 接收与故障隔离、AG-UI、Trace、刷新/撤销、生产 Chromium、依赖重启及 nginx 动态上游验证。双 Worker 32 任务混合负载与 48 任务故障接管全部符合预期，8 路确认仅一个预约，Redis 停止时认证失败关闭，详见 `docs/OPERATIONS.md`。
+- Docker 交付物：使用 Docker 29.9.3 完成 MySQL/Redis/MinIO/Collector/Jaeger/migrate/web/api/worker 镜像构建与真实运行；通过完整售后、S3 对象下载/篡改/丢失/停机补偿/备份恢复、Collector 与 Jaeger 双后端 Span 查询、Jaeger Badger 重启持久化、Collector 故障隔离、AG-UI、Trace、刷新/撤销、生产 Chromium、依赖重启及 nginx 动态上游验证。双 Worker 32 任务混合负载与 48 任务故障接管全部符合预期，8 路确认仅一个预约，Redis 停止时认证失败关闭，详见 `docs/OPERATIONS.md`。
 - 浏览器端到端测试：16 项通过，覆盖既有业务闭环、Skill 版本、Trace ID、成功/失败可视化时间线、工具故障定位、知识发布/检索/回滚、只读知识库移动端、HttpOnly Cookie 会话恢复、跨标签页协调刷新和退出同步，以及 CSP 响应头、生产 nginx 严格策略、动态 API 解析和恶意文本 XSS 回归；继续使用独立 `backend/.e2e/` 数据库与独立端口（API 8001、前端 5174），与开发环境完全隔离，可重复运行。
 - 认证安全专项：数据库模式 7 项通过，覆盖连续失败锁定、锁定期内拒绝正确密码、锁定恢复、计数重置、登出撤销与独立令牌隔离；Redis 模式另有 7 项通过，覆盖跨实例共享、原子计数、TTL 和故障关闭；刷新安全另有 7 项通过，覆盖哈希存储、原子轮换、重放族撤销、数据库/Redis 并发、登出、过期拒绝和过期状态清理。
 - 前端 TypeScript 与 Vite 生产构建通过。
@@ -585,4 +594,4 @@ npm run test:e2e
 4. Golden Set 已覆盖五类 25 个任务样本（含提示注入、工具超时、Saga、接管、重试及 HTTP 权威验收/故障）及 7 个检索样本，本地混合负载与幂等压测已通过；但仍基于演示语料、确定性 HTTP 替身与本地小规模并发，需扩充真实文档评估集、更多外部依赖故障注入样本，并在生产环境执行灰度与更大规模压测。
 5. 当前为本地 OAuth2/JWT 实现，登录限流、登出撤销、短期访问令牌、HttpOnly 刷新 Cookie 和数据库/Redis 原子轮换已完成，并已通过 FakeRedis 与真实 Redis 7 单机验证；生产仍需 Redis 高可用、企业身份源、密钥管理、更细 ABAC、老旧浏览器刷新锁兼容及身份安全评审。`sessionStorage` 中的短期访问令牌仍可能被同源 XSS 读取，不能替代前端安全治理。
 6. Alembic 正式迁移、既有 SQLite 基线升级和非 SQLite 启动门禁已完成；真实 MySQL 8.4 业务闭环、双 Worker 并发与故障接管，以及真实 Redis 7 认证和协调均已验证，检查点仍使用 SQLite。Artifact 文件与 S3 适配、真实 MinIO 兼容业务/故障/备份恢复均已验证；MySQL 与检查点/Artifact 的一致恢复点自动化及生产高可用仍待实现。
-7. Docker Compose 的 MySQL/Redis/MinIO/Collector 完整拓扑已完成真实构建、业务闭环、多 Worker、生产浏览器及重启恢复验证，操作手册已同步；GitHub Actions 云端四个质量门禁均已通过，生产灰度与更大规模压测未执行。本地 SQLite 双库与 Artifact 备份恢复及故障回滚已演练，MySQL 备份和跨系统一致恢复点自动化、生产异地备份仍待实现。OpenTelemetry 已完成内存导出与真实 Collector 网络/接收/故障隔离验证；生产鉴权、采样策略和持久化 Trace 后端仍待接入。
+7. Docker Compose 的 MySQL/Redis/MinIO/Collector/Jaeger 完整拓扑已完成真实构建、业务闭环、多 Worker、生产浏览器及重启恢复验证，操作手册已同步；GitHub Actions 云端四个质量门禁均已通过，生产灰度与更大规模压测未执行。本地 SQLite 双库与 Artifact 备份恢复及故障回滚已演练，MySQL 备份和跨系统一致恢复点自动化、生产异地备份仍待实现。OpenTelemetry 已完成内存导出、真实 Collector 与 Jaeger v2 的完整父子链路/接收/持久化/故障隔离验证；生产鉴权、采样策略和分布式 Trace 存储仍待接入。

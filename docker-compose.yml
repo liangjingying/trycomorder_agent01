@@ -1,5 +1,6 @@
 # MySQL 保存业务数据，Redis 提供共享认证状态与 Worker 协调，MinIO 兼容存储保存 Artifact 对象。
-# SQLite 仅保存 LangGraph 检查点；真实服务联调结果见操作手册与进度记录。
+# SQLite 仅保存 LangGraph 检查点；Collector 双写验收文件和 Jaeger Badger 持久化后端。
+# 真实服务联调结果见操作手册与进度记录。
 services:
   mysql:
     image: mysql:8.4
@@ -37,6 +38,26 @@ services:
       - telemetry-data:/data
     restart: "no"
 
+  jaeger-init:
+    image: alpine:3.22
+    command: ["chown", "10001:10001", "/badger"]
+    volumes:
+      - jaeger-data:/badger
+    restart: "no"
+
+  jaeger:
+    image: jaegertracing/jaeger:2.20.0
+    command: ["--config", "/etc/jaeger/config.yaml"]
+    volumes:
+      - ./deploy/jaeger-config.yaml:/etc/jaeger/config.yaml:ro
+      - jaeger-data:/badger
+    depends_on:
+      jaeger-init:
+        condition: service_completed_successfully
+    ports:
+      - "${AGENT_JAEGER_PORT:-16686}:16686"
+    restart: unless-stopped
+
   otel-collector:
     image: otel/opentelemetry-collector:0.120.0
     command: ["--config=/etc/otelcol/config.yaml"]
@@ -46,6 +67,8 @@ services:
     depends_on:
       otel-collector-init:
         condition: service_completed_successfully
+      jaeger:
+        condition: service_started
     expose:
       - "4318"
     restart: unless-stopped
@@ -190,6 +213,7 @@ services:
 
 volumes:
   agent-data:
+  jaeger-data:
   minio-data:
   mysql-data:
   redis-data:

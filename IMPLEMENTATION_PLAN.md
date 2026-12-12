@@ -12,11 +12,11 @@
 
 ## 2. 当前起点
 
-第一阶段本地闭环、第二阶段 LangGraph 纵向切片、第三阶段本地 RAG，以及认证、多租户、RBAC 和审计专项已经完成。阶段四已完成本地/HTTP 业务适配器、严格回执与权威状态验收、工具可靠执行、持久化 Worker 的数据库队列、租约、取消传播、过期恢复、独立进程运行、售后只读 DAG 并行，以及预约创建后的实际 Saga 取消补偿。阶段五已完成保留序号与重连语义的 AG-UI 事件映射，包含耗时、工具、审计、Worker、费用计量状态和重试建议的运行摘要，以及带权限、审计、取消传播的人工接管和带幂等及任务血缘的失败重试。阶段六已将完整售后流程封装为 `after_sales` `1.0.0` Skill，注册实际计划、权限、工具、参考资料和校验和，并在创建、重试及图执行中强制检查启用状态与完整性；尚无真实 MCP 外部集成。阶段七已实现任务、事件、工具、审计、AG-UI 和前端的统一 `trace_id`，提供带租户隔离的链路查询、失败组件定位、单任务时间线，以及包含完成率、P50/P95 延迟和失败组件的跨任务观测看板；已接入可配置、默认关闭的 OpenTelemetry SDK 与 OTLP HTTP 导出，覆盖 API、Worker、编排节点、工具和模型适配器 Span；已完成本地 SQLite 业务库/检查点备份、SHA-256 与完整性校验、显式确认恢复及中途故障回滚演练；已新增 Alembic 正式迁移、既有 SQLite 无损基线升级、非 SQLite 版本门禁及 MySQL 离线 DDL 验证；已实现可选 Redis 共享登录限流与 JWT 撤销，以及 Worker 原子租约锁、所有者校验续租/释放与取消信号，包含 TTL、跨实例语义及故障关闭，并通过 FakeRedis 专项测试；Artifact 已支持 database/filesystem/S3 三种存储、元数据迁移、SHA-256 完整性验收及写失败 Saga 补偿；备份格式 v2 已纳入数据库/文件/S3 产物正文，支持清单校验和双库/对象中途失败双回滚。真实 MySQL 8.4 与 Redis 7 已完成迁移、完整业务、双 Worker 并发、故障接管及认证故障关闭联调；真实 MinIO 兼容对象存储与 OpenTelemetry Collector 已完成业务、完整性、故障隔离和 Span 接收联调；生产级存储高可用与持久化 Trace 后端仍待完成。当前支持单订单查询、知识 FAQ、完整售后流程和带版本/ACL/有效期管理的知识库运营后台，所有业务 API、事件流与产物下载均要求真实登录身份。
+第一阶段本地闭环、第二阶段 LangGraph 纵向切片、第三阶段本地 RAG，以及认证、多租户、RBAC 和审计专项已经完成。阶段四已完成本地/HTTP 业务适配器、严格回执与权威状态验收、工具可靠执行、持久化 Worker 的数据库队列、租约、取消传播、过期恢复、独立进程运行、售后只读 DAG 并行，以及预约创建后的实际 Saga 取消补偿。阶段五已完成保留序号与重连语义的 AG-UI 事件映射，包含耗时、工具、审计、Worker、费用计量状态和重试建议的运行摘要，以及带权限、审计、取消传播的人工接管和带幂等及任务血缘的失败重试。阶段六已将完整售后流程封装为 `after_sales` `1.0.0` Skill，注册实际计划、权限、工具、参考资料和校验和，并在创建、重试及图执行中强制检查启用状态与完整性；尚无真实 MCP 外部集成。阶段七已实现任务、事件、工具、审计、AG-UI 和前端的统一 `trace_id`，提供带租户隔离的链路查询、失败组件定位、单任务时间线，以及包含完成率、P50/P95 延迟和失败组件的跨任务观测看板；已接入可配置、默认关闭的 OpenTelemetry SDK 与 OTLP HTTP 导出，覆盖 API、Worker、编排节点、工具和模型适配器 Span；已完成本地 SQLite 业务库/检查点备份、SHA-256 与完整性校验、显式确认恢复及中途故障回滚演练；已新增 Alembic 正式迁移、既有 SQLite 无损基线升级、非 SQLite 版本门禁及 MySQL 离线 DDL 验证；已实现可选 Redis 共享登录限流与 JWT 撤销，以及 Worker 原子租约锁、所有者校验续租/释放与取消信号，包含 TTL、跨实例语义及故障关闭，并通过 FakeRedis 专项测试；Artifact 已支持 database/filesystem/S3 三种存储、元数据迁移、SHA-256 完整性验收及写失败 Saga 补偿；备份格式 v2 已纳入数据库/文件/S3 产物正文，支持清单校验和双库/对象中途失败双回滚。真实 MySQL 8.4 与 Redis 7 已完成迁移、完整业务、双 Worker 并发、故障接管及认证故障关闭联调；真实 MinIO 兼容对象存储、OpenTelemetry Collector 与 Jaeger v2 已完成业务、完整性、故障隔离、完整父子链路和 Badger 持久化联调；生产级存储高可用与分布式 Trace 存储仍待完成。当前支持单订单查询、知识 FAQ、完整售后流程和带版本/ACL/有效期管理的知识库运营后台，所有业务 API、事件流与产物下载均要求真实登录身份。
 
 后续开发应保留这些已验证闭环，在其上逐步替换基础实现，而不是推倒重写。原固定工作流继续作为对照与回退基线，但其静态政策只用于 legacy 对照。
 
-为保证知识 ACL 使用真实请求身份，原阶段五的认证与租户能力已提前落地；持久化 Worker 的数据库队列、租约、恢复和独立进程入口已落地，MCP 和容器化生产部署仍按后续阶段推进。阶段八的 Golden Set 评估框架已落地并扩充：25 个任务样本覆盖正常、边界、对抗、故障、回归五类（含提示注入、工具超时、Saga 补偿、检索故障、人工接管、失败重试血缘、入队后 Skill 禁用及 HTTP 权威验收/故障），结果与轨迹分离判定，本地规则模式 25/25 通过，相对 legacy 基线无回归样本；7 个检索质量样本全部通过且越权召回为 0；本地 16 任务混合负载与 8 次并发确认幂等压测通过；可评审维度质量框架（答案完整性、证据一致性、周报质量）已实现确定性对照、未配置模型时明确未评审、人工校准抽样与一致率计算。Docker Compose 的 MySQL/Redis/MinIO/Collector/migrate/web/api/worker 拓扑已实际构建并通过完整业务、对象完整性、真实 Span 接收、双 Worker 并发、生产浏览器和重启恢复验证；操作手册已同步。GitHub Actions CI 质量门禁已编写，首次云端运行的 backend、frontend、e2e、compose 四个作业均已通过。真实模型联调后的复评和生产灰度压测仍待后续实现。认证安全已在本地 OAuth2/JWT 基础上补充登录失败限流（429 + Retry-After）、短期访问令牌、HttpOnly 刷新 Cookie、原子轮换、重放 family 撤销、跨标签页协调刷新、过期状态清理及 CSP/Web 安全响应头，前端退出登录接入服务端撤销；认证状态及 Worker 锁/取消信号现可选共享 Redis，已通过 FakeRedis 和真实 Redis 7 的跨实例、原子并发、TTL 与故障关闭验证；Redis 高可用与企业身份源仍属生产化工作。当前进展见 `PROGRESS.md`。
+为保证知识 ACL 使用真实请求身份，原阶段五的认证与租户能力已提前落地；持久化 Worker 的数据库队列、租约、恢复和独立进程入口已落地，MCP 和容器化生产部署仍按后续阶段推进。阶段八的 Golden Set 评估框架已落地并扩充：25 个任务样本覆盖正常、边界、对抗、故障、回归五类（含提示注入、工具超时、Saga 补偿、检索故障、人工接管、失败重试血缘、入队后 Skill 禁用及 HTTP 权威验收/故障），结果与轨迹分离判定，本地规则模式 25/25 通过，相对 legacy 基线无回归样本；7 个检索质量样本全部通过且越权召回为 0；本地 16 任务混合负载与 8 次并发确认幂等压测通过；可评审维度质量框架（答案完整性、证据一致性、周报质量）已实现确定性对照、未配置模型时明确未评审、人工校准抽样与一致率计算。Docker Compose 的 MySQL/Redis/MinIO/Collector/Jaeger/migrate/web/api/worker 拓扑已实际构建并通过完整业务、对象完整性、双后端真实 Span 查询、双 Worker 并发、生产浏览器和重启恢复验证；操作手册已同步。GitHub Actions CI 质量门禁已编写，首次云端运行的 backend、frontend、e2e、compose 四个作业均已通过。真实模型联调后的复评和生产灰度压测仍待后续实现。认证安全已在本地 OAuth2/JWT 基础上补充登录失败限流（429 + Retry-After）、短期访问令牌、HttpOnly 刷新 Cookie、原子轮换、重放 family 撤销、跨标签页协调刷新、过期状态清理及 CSP/Web 安全响应头，前端退出登录接入服务端撤销；认证状态及 Worker 锁/取消信号现可选共享 Redis，已通过 FakeRedis 和真实 Redis 7 的跨实例、原子并发、TTL 与故障关闭验证；Redis 高可用与企业身份源仍属生产化工作。当前进展见 `PROGRESS.md`。
 
 ### 本轮方案修整（2026-11-12）
 
@@ -154,8 +154,8 @@ Agent 首版应在同一后端中作为逻辑角色运行，不按 Agent 数量�
 - MySQL 保存任务、业务记录、事件和审计；Redis 保存 Session、锁、限流和取消信号。
 - 对象存储保存大型 Artifact，数据库只保存元数据和引用；文件/S3 适配、校验和、读取兼容及失败关闭已落地，真实 MinIO 兼容存储的完整业务、故障与对象备份恢复已验证。
 - 使用 Alembic 管理 SQLAlchemy 数据库版本；新库完整升级、既有 SQLite 基线升级和非 SQLite 启动版本门禁已落地。
-- Docker Compose 启动 Web、FastAPI、Worker、MySQL、Redis、MinIO 兼容对象存储和 OpenTelemetry Collector。
-- 使用 OpenTelemetry 串联 UI、API、模型、检索、工具和队列的 `trace_id`；真实 Collector 的 Span 接收、父子关系、失败状态和导出故障隔离已验证，持久化 Trace 后端待接入。
+- Docker Compose 启动 Web、FastAPI、Worker、MySQL、Redis、MinIO 兼容对象存储、OpenTelemetry Collector 和 Jaeger v2。
+- 使用 OpenTelemetry 串联 UI、API、模型、检索、工具和队列的 `trace_id`；真实 Collector 与 Jaeger 的 Span 接收、跨进程父子关系、失败状态、Badger 持久化和导出故障隔离已验证，分布式生产 Trace 存储待接入。
 - 可接 Langfuse 或 LangSmith 管理 Trace、Prompt 版本与评估。
 - 建立模型、Prompt、Skill、索引、策略和工具的版本注册表。
 - 提供备份、恢复、健康检查、资源限制和故障演练。

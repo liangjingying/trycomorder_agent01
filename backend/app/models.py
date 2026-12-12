@@ -21,6 +21,7 @@ class Task(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     trace_id: Mapped[str] = mapped_column(String(36), default=new_id, index=True)
+    trace_parent_span_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
     tenant_id: Mapped[str] = mapped_column(String(64), default="tenant-a", index=True)
     user_id: Mapped[str] = mapped_column(String(36), default="user-operator", index=True)
     goal: Mapped[str] = mapped_column(Text)

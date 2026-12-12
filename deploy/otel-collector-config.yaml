@@ -12,10 +12,14 @@ processors:
 exporters:
   file:
     path: /data/agent-traces.jsonl
+  otlphttp/jaeger:
+    endpoint: http://jaeger:4318
+    tls:
+      insecure: true
 
 service:
   pipelines:
     traces:
       receivers: [otlp]
       processors: [batch]
-      exporters: [file]
+      exporters: [file, otlphttp/jaeger]

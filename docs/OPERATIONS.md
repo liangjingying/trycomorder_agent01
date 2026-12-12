@@ -13,7 +13,7 @@ FastAPI API ── MySQL 任务队列 ── 独立 Worker（python -m app.worke
         │          │                        │
         │          ├─ Redis：共享认证状态、租约与取消信号
         │          ├─ MinIO 兼容对象存储：Artifact 正文与 SHA-256 验收
-        │          └─ OpenTelemetry Collector：API / Worker / 编排 / 工具 Span
+        │          └─ OpenTelemetry Collector → Jaeger：完整 Span 链路与持久化查询
         │                    LangGraph：Router → Planner → 并行只读 DAG
         │                       → 资格校验 → 人工确认 interrupt → 预约 → 报告
         │                                   │
@@ -69,16 +69,16 @@ npm run dev
 
 ## 3. Docker Compose 交付
 
-文件：`docker-compose.yml`、`backend/Dockerfile`、`frontend/Dockerfile`、`frontend/nginx.conf`、`deploy/otel-collector-config.yaml`。
+文件：`docker-compose.yml`、`backend/Dockerfile`、`frontend/Dockerfile`、`frontend/nginx.conf`、`deploy/otel-collector-config.yaml`、`deploy/jaeger-config.yaml`。
 
 拓扑包含 `mysql`（业务数据）、`redis`（共享认证状态与 Worker 协调）、`minio`（S3 Artifact）、
 `minio-init`（私有版本化 Bucket 初始化）、`migrate`（一次性 Alembic 迁移）、`api`（FastAPI，external 模式）、
-可横向扩展的 `worker`、`otel-collector`（OTLP HTTP 接收与本地文件导出），以及 `web`。
+可横向扩展的 `worker`、`otel-collector`（OTLP 接收与双路导出）、`jaeger`（v2 查询 UI 与 Badger 持久化），以及 `web`。
 上游 MinIO 社区镜像已停止公开分发，本地服务使用保持 MinIO API 和磁盘格式兼容的 `pgsty/silo`，客户端使用 `pgsty/mc`，均固定版本。
-LangGraph 检查点通过 `agent-data` 卷共享；MySQL、Redis、MinIO 和遥测导出分别使用独立卷。
+LangGraph 检查点通过 `agent-data` 卷共享；MySQL、Redis、MinIO、Collector 文件导出和 Jaeger Badger 分别使用独立卷。
 API/Worker 等待迁移、Redis 和 Bucket 初始化完成；Web 等待 API 健康。Worker 不指定固定 ID，可多实例运行。
 
-> 验证状态：MySQL 8.4、Redis 7、MinIO 兼容对象存储和 OpenTelemetry Collector 均已完成真实容器业务联调；结果见 `PROGRESS.md`。
+> 验证状态：MySQL 8.4、Redis 7、MinIO 兼容对象存储、OpenTelemetry Collector 和 Jaeger v2 均已完成真实容器业务联调；结果见 `PROGRESS.md`。
 
 ```bash
 export AGENT_JWT_SECRET="请替换为高随机性密钥"
@@ -91,8 +91,8 @@ curl http://127.0.0.1:8080/health
 
 健康检查应显示 `database=mysql`、`auth_state=redis`、`worker.coordination=redis`、`artifact_storage=s3` 和 `telemetry.enabled=true`。
 自定义数据库口令需要同时满足 MySQL 账号配置和连接 URL 的百分号编码规则；数据库、MinIO 和 JWT 默认口令仅供本地演示。
-MinIO 与 Collector 只在 Compose 内网暴露，不发布宿主端口；生产应为应用配置独立的最小权限对象存储账号。
-使用 `docker compose up -d --scale worker=2` 可启动两个 Worker；`AGENT_WEB_PORT` 可修改 Web 宿主端口。
+MinIO 与 Collector 只在 Compose 内网暴露；Jaeger UI 默认位于 `http://127.0.0.1:16686`，可用 `AGENT_JAEGER_PORT` 修改。本地 Jaeger 未配置认证，生产必须置于身份认证和访问控制之后。
+生产应为应用配置独立的最小权限对象存储账号。使用 `docker compose up -d --scale worker=2` 可启动两个 Worker；`AGENT_WEB_PORT` 可修改 Web 宿主端口。
 
 前端通过同源 `/v1` 访问 API（构建参数 `VITE_API_BASE_URL=""`），nginx 已关闭 SSE 代理缓冲。
 停止：`docker compose down`；保留数据卷，删除需显式 `docker compose down -v`。
@@ -131,7 +131,7 @@ cd backend
 
 `.github/workflows/ci.yml` 定义四个任务：`backend`（pytest + Golden Set 全环节评估）、
 `frontend`（TypeScript + 生产构建）、`e2e`（Playwright Chromium，失败上传 test-results）和
-`compose`（完整 MySQL/Redis/MinIO/Collector 拓扑构建、真实售后与对象下载、Span 接收和 Collector 故障隔离，失败输出容器日志）。
+`compose`（完整 MySQL/Redis/MinIO/Collector/Jaeger 拓扑构建、真实售后与对象下载、双后端 Span 查询、Jaeger 持久化和 Collector 故障隔离，失败输出容器日志）。
 Playwright 的 API/Worker 启动命令已按平台选择 Python 路径，本地 Windows 与 CI Ubuntu 均可运行。
 Compose 作业与本地共用 `backend/tests/compose_smoke.py`；该脚本已在真实环境通过，工作流 YAML 已校验。代码仓库为 `https://github.com/liangjingying/trycomorder_agent01`；[首次云端运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49024344073)的 backend、frontend、e2e、compose 四个作业均已通过。
 
@@ -159,7 +159,7 @@ Compose 作业与本地共用 `backend/tests/compose_smoke.py`；该脚本已在
 - 本地 API 启动时自动升级 SQLite，已有无版本表会保留数据、登记固定基线后继续升级；独立 Worker 等待数据库就绪，默认最多 30 秒。
 - MySQL 使用 `AGENT_DATABASE_URL=mysql+pymysql://用户:口令@主机:端口/数据库名`。部署时先停止 API 和 Worker，单独执行 `upgrade`，`check` 通过后再启动。非 SQLite 数据库版本不符时应用拒绝启动，不会隐式 `create_all`。
 - 升级前按下一节创建备份。LangGraph 检查点数据库不在本次 Alembic 管理范围内，仍须与业务库分别备份。
-- 已验证 SQLite 实际升级、MySQL 离线 DDL 渲染及 MySQL 8.4 容器的真实四轮迁移；Compose 的 `migrate` 服务会在 API/Worker 启动前完成升级和版本检查。Worker 并发验收结果见 `PROGRESS.md`。
+- 已验证 SQLite 实际升级、MySQL 离线 DDL 渲染及 MySQL 8.4 容器的真实五轮迁移；Compose 的 `migrate` 服务会在 API/Worker 启动前完成升级和版本检查。第五轮 `d8f3a6c50b21` 增加可空 `tasks.trace_parent_span_id`，用于跨 API/Worker 的真实 OTel 父上下文；旧任务该字段保持 NULL。Worker 并发验收结果见 `PROGRESS.md`。
 
 ## 4.4 Artifact 对象存储
 
@@ -198,23 +198,28 @@ AGENT_BUSINESS_HTTP_TIMEOUT_SECONDS=10
 
 `backend/tests/test_http_business_adapter.py` 使用有状态 `httpx.MockTransport` 验证完整确认/预约/报告和 Saga 路径、租户与认证头、幂等键、404/500、超时及无效回执。尚未连接真实企业业务服务，生产接入时必须重新验证其租户隔离、幂等和状态一致性。
 
-## 4.6 OpenTelemetry Collector
+## 4.6 OpenTelemetry Collector 与 Jaeger
 
-本地开发默认关闭 OTLP；Compose 默认启用，API 与 Worker 分别以 `proposal-one-agent-api`、`proposal-one-agent-worker` 向 `http://otel-collector:4318/v1/traces` 批量导出。`deploy/otel-collector-config.yaml` 配置 OTLP HTTP receiver、1 秒 batch processor 和 JSONL file exporter；`otel-collector-init` 只负责把遥测卷权限交给 Collector 的非 root 用户 `10001`。
+本地开发默认关闭 OTLP；Compose 默认启用，API 与 Worker 分别以 `proposal-one-agent-api`、`proposal-one-agent-worker` 向 `http://otel-collector:4318/v1/traces` 批量导出。Collector 同时写入 JSONL 验收文件和 Jaeger v2 的 OTLP HTTP 端点。两个非 root 服务均由一次性初始化容器设置各自数据卷的 UID `10001` 权限。
+
+`deploy/jaeger-config.yaml` 使用 Badger 持久化、`jaeger-data` 独立卷和 168 小时本地保留期，查询 UI/API 位于 `http://127.0.0.1:16686`。Jaeger v1 已停止维护，本项目使用 v2.20.0 的声明式配置，不使用 v1 环境变量。
 
 ```bash
 python backend/tests/compose_smoke.py
 docker compose cp otel-collector:/data/agent-traces.jsonl ./agent-traces.jsonl
+curl http://127.0.0.1:16686/api/traces/<无连字符TraceID>
 ```
 
-Smoke 通过 nginx 执行真实售后和不存在订单任务，核对对象正文与 SHA-256，并读取 Collector 实际接收文件，验证统一 Trace ID、API/Worker 服务名、Worker→编排→工具父子关系及失败 Span 的 ERROR 状态。随后停止 Collector，确认业务任务仍完成；恢复后再验证新链路接收。
+Smoke 通过 nginx 执行真实售后和不存在订单任务，核对对象正文与 SHA-256，并分别读取 Collector 文件和 Jaeger 查询 API，验证统一 Trace ID、API/Worker 服务名、API→Worker→编排→工具真实父子关系及失败 Span 的 ERROR 状态。随后重启 Jaeger 并再次读取同一批 Trace，确认 Badger 持久化；停止 Collector 时业务仍完成，恢复后新链路继续写入两个后端。
 
-本地文件导出用于验收，Collector 重启会重新创建导出文件，因此不是可追溯历史后端。生产应将 exporter 改为具备持久化、查询和保留策略的 Trace 后端，并配置传输鉴权与采样；遥测导出失败只记录 SDK 错误，不改变业务结果。
+遥测开启时，API 根 Span 的实际 Trace ID 和 Span ID 分别保存为任务 `trace_id` 与 `trace_parent_span_id`，Worker 用后者恢复远程父上下文，不再引用未导出的随机父节点。遥测关闭时保留原任务 UUID。Chromium 已实际打开 Jaeger Trace 页面并确认完整时间线，无 Incomplete 标记或页面脚本错误。
+
+JSONL 文件仅用于验收，Collector 重启会重新创建该文件；Jaeger 是本地可查询持久化后端。生产应改用受支持的分布式存储、配置保留策略、UI 访问控制、OTLP 传输鉴权和采样；遥测导出失败只记录 SDK/Collector 错误，不改变业务结果。
 
 ## 5. 备份与恢复
 
 以下 CLI 适用于本地 SQLite 业务库与检查点。Compose 的 MySQL 业务库需要使用 MySQL 备份工具；
-其与 SQLite 检查点、Artifact 之间的一致恢复点自动化尚未实现。
+其与 SQLite 检查点、Artifact 之间的一致恢复点自动化尚未实现。`jaeger-data` 仅保存观测数据，不纳入业务备份 CLI；需要保留 Trace 时应单独备份 Badger 卷，并先停止 Jaeger 以取得一致快照。
 
 在 `backend` 目录：
 
@@ -251,6 +256,7 @@ Smoke 通过 nginx 执行真实售后和不存在订单任务，核对对象正�
 | MinIO 篡改/丢失 | 修改或删除真实 S3 对象后预览/下载，再恢复 | 拒绝交付并返回 503，恢复后正文一致 | Compose 联调 / `test_artifact_storage.py` |
 | MinIO 写入中断 | 待确认后停止 MinIO，再确认预约 | 报告失败、预约 Saga 取消、无 Artifact 元数据；恢复后可继续任务 | Compose 联调 |
 | Collector 中断 | 停止 Collector 后执行任务，再恢复 | 业务仍完成，恢复后新 Span 正常接收，父子关系与失败状态正确 | `backend/tests/compose_smoke.py` |
+| Jaeger 重启 | 查询成功/失败 Trace，重启后再次查询 | Badger 中旧 Trace 完整保留，API→Worker 父子关系与 ERROR 状态不变 | `backend/tests/compose_smoke.py` |
 | 备份中途失败 | 分别注入第二库、外部对象替换失败 | 双库与已写对象回滚，无半恢复状态 | `tests/test_backup.py` |
 
 ## 6.1 认证安全
@@ -314,7 +320,7 @@ Smoke 通过 nginx 执行真实售后和不存在订单任务，核对对象正�
 
 ## 7. 当前限制
 
-真实规划模型与向量服务未联调；生产对象存储高可用和具备持久化查询能力的 Trace 后端尚未接入。
-MySQL 8.4、Redis 7、MinIO 兼容存储与 OpenTelemetry Collector 已完成真实业务及故障演练，但生产高可用、MySQL 一致恢复点自动化尚未完成；
+真实规划模型与向量服务未联调；生产对象存储高可用和分布式 Trace 存储尚未接入。
+MySQL 8.4、Redis 7、MinIO 兼容存储、OpenTelemetry Collector 与 Jaeger v2 已完成真实业务及故障演练，但生产高可用、MySQL 一致恢复点自动化尚未完成；
 Docker Compose 已完成真实构建、业务闭环和重启恢复验证，GitHub Actions 四个云端质量门禁均已通过；生产灰度与大规模压测未执行。上述事项完成前，
 不得将本系统视为生产就绪，高风险操作保持人工确认。
