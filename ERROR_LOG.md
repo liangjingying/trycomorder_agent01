@@ -16,7 +16,7 @@
 - 现象：本地初次执行曾把 `create` 当成可执行文件；改为模块 entrypoint 后本地可用。云端恢复作业随后在 create 阶段无法解析 JSON，完整输出显示 BuildKit 日志先于实际清单，备份本身已经执行，其余三个作业成功。
 - 根因：有两个独立问题：初始一次性服务入口不能直接识别子命令；另外 `docker compose run` 在云端首次构建 backup 镜像时把构建日志写入 stdout，机器读取不能假设输出天然只有 JSON。
 - 修复：CI 与操作手册统一显式使用 `--entrypoint python backup -m app.mysql_backup <子命令>`；恢复演练先执行 `docker compose --profile tools build backup`，预构建后直接运行一次性命令，非 JSON 输出连同 stderr 直接报错。`docker compose run` 没有 `--no-build` 选项，未采用该无效参数。
-- 验证：修正后的完整本地恢复再次通过，云端复验见后续 Actions。
+- 验证：修正后的完整本地恢复再次通过；[云端复验](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49034356438)四个作业全部成功。
 
 ### Git Bash 将容器备份路径改写为宿主路径
 
@@ -51,7 +51,7 @@
 - 现象：首轮 Jaeger smoke 在读取父子引用时抛出 `KeyError: 'spanId'`；修正后，Jaeger 重启瞬间又出现 `RemoteDisconnected`，导致等待逻辑提前退出。首次云端 compose 在 Linux 的同一重启窗口进一步出现 `ConnectionResetError: [Errno 104]`，其余三个作业成功。
 - 根因：Jaeger JSON 的 Span 引用字段与顶层一样使用 `spanID`，不是 OTLP JSON 的 `spanId`；HTTP 库在进程重启时可能直接断开连接，`RemoteDisconnected` 属于 `HTTPException`，而 `ConnectionResetError` 属于 `ConnectionError`，均不在最初的 `HTTPError`/`URLError` 捕获范围内。
 - 修复：引用读取改为 `spanID`，等待重试增加 `HTTPException`、`ConnectionError` 与 `TimeoutError`；保留原有 HTTP、URL 和部分 JSON 写入重试。
-- 验证：成功/失败 Trace 的 API→Worker→编排→工具父子关系与 ERROR 状态均通过，Jaeger 重启后同一批 Trace 再次查询成功；独立全新环境也通过同一 smoke。云端修复结果见后续 Actions 运行。
+- 验证：成功/失败 Trace 的 API→Worker→编排→工具父子关系与 ERROR 状态均通过，Jaeger 重启后同一批 Trace 再次查询成功；独立全新环境也通过同一 smoke。云端修复结果见 [Actions 复验](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49028508254)，四个作业全部成功。
 
 ### 随机远程父节点导致 Jaeger 显示 Incomplete
 

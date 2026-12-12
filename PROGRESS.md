@@ -236,6 +236,24 @@
 - 新增 5 项 MySQL 备份专项，覆盖停写/URL 门禁、三存储创建与校验、完整恢复和后增对象清理、篡改拒绝、失败跨系统回滚及检查点同卷替换；既有 SQLite 备份测试保持通过。
 - `backend/tests/compose_recovery.py` 已在真实 MySQL/MinIO 完成：售后与 S3 周报创建、停写备份、删除 Artifact 元数据/对象、修改任务和检查点、恢复、API/Worker 重启及正文一致性验证。演练默认清理自身备份，可设置 `AGENT_RECOVERY_KEEP_BACKUP=1` 保留；该场景已加入 CI Compose 作业。
 
+### 阶段性收尾记录（2026-12-13）
+
+- 当前业务闭环：单订单查询、带引用的知识 FAQ、完整售后规划/确认/预约/周报、知识版本与 ACL 管理、失败重试和人工接管；高风险写操作保留人工确认。
+- 当前可靠性闭环：MySQL 持久化队列、双 Worker 租约与接管、Redis 认证/取消状态、Saga 补偿、严格工具回执、AG-UI、审计和内部 Trace 均已验证。
+- 当前基础设施闭环：MySQL 8.4、Redis 7、MinIO 兼容对象存储、OpenTelemetry Collector、Jaeger v2 Badger 持久化，以及 MySQL/检查点/Artifact 停写一致备份恢复均已真实联调；五轮 Alembic 迁移当前版本为 `d8f3a6c50b21`。
+- 最终本地验证：后端 192 项、浏览器 16 项、Golden Set 25/25、检索 7/7（越权召回 0）、确定性质量评审 9/9；真实 Compose 业务遥测 smoke 和一致恢复均通过。
+- 代码验证基线为 `f68b5cf`，[对应云端 CI](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49034356438) 的 backend、frontend、e2e、compose 四个作业全部成功。仓库为 `https://github.com/liangjingying/trycomorder_agent01`。
+- 当前本地入口：工作台 `http://127.0.0.1:8080`，Jaeger `http://127.0.0.1:16686`；演示账号为 `operator` / `Demo123!`。本次只记录和推送收尾文档，不再启动新功能。
+
+#### 后续工作优先级（尚未完成）
+
+1. **真实模型与向量联调（需要接口和凭据）**：配置 OpenAI 兼容规划模型与 Embedding，验证结构化输出、超时和兼容性；重新运行 Golden Set、真实模型评审及抽样人工校准。
+2. **真实企业业务系统（需要接口和凭据）**：接入订单/售后服务，补齐库存、工单和审批适配器；重新验证租户隔离、幂等、权威状态、超时和 Saga。MCP/A2A 仅在存在真实外部工具或 Agent 服务时接入。
+3. **生产高可用与容灾**：建设 MySQL/Redis/MinIO 高可用、分布式 Trace 存储、OTLP 鉴权与采样、异地备份和定期恢复演练；当前 `--quiesced` 是人工停写确认，若要求在线一致备份需另设计跨组件停写协议。
+4. **生产安全与发布**：配置 TLS、密钥管理、企业身份源、更细 ABAC、Jaeger 访问控制和生产网关；完成身份安全评审、老旧浏览器刷新兼容评审、生产灰度与更大规模压测。
+5. **执行可靠性扩展**：当前取消仍是工具边界的协作式取消，需验证强制终止外部调用的能力；Saga 目前覆盖预约创建后的取消，其他业务操作需按可补偿性分别实现。
+6. **评估与交付材料**：扩充真实文档和外部依赖故障样本，完成生产环境性能基线；演示视频尚未制作，现有截图和 `visual-evidence/visual-evidence.json` 保留为界面证据。
+
 ### 阶段七第五增量：正式数据库迁移与 MySQL 启动路径（2026-11-25）
 
 - 新增 Alembic 配置、完整初始结构迁移和旧 SQLite 约束规范化迁移；`python -m app.migrate upgrade/current/check` 提供升级、版本查询和最新版本检查。
