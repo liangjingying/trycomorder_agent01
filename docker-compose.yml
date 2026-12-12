@@ -1,0 +1,196 @@
+# MySQL 保存业务数据，Redis 提供共享认证状态与 Worker 协调，MinIO 兼容存储保存 Artifact 对象。
+# SQLite 仅保存 LangGraph 检查点；真实服务联调结果见操作手册与进度记录。
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: agent
+      MYSQL_USER: agent
+      MYSQL_PASSWORD: ${AGENT_MYSQL_PASSWORD:-agent-demo-password}
+      MYSQL_ROOT_PASSWORD: ${AGENT_MYSQL_ROOT_PASSWORD:-root-demo-password}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+
+  otel-collector-init:
+    image: alpine:3.22
+    command: ["chown", "10001:10001", "/data"]
+    volumes:
+      - telemetry-data:/data
+    restart: "no"
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.120.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./deploy/otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+      - telemetry-data:/data
+    depends_on:
+      otel-collector-init:
+        condition: service_completed_successfully
+    expose:
+      - "4318"
+    restart: unless-stopped
+
+  minio:
+    image: pgsty/silo:RELEASE.2026-10-18T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${AGENT_MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${AGENT_MINIO_ROOT_PASSWORD:-minio-demo-password}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+      start_period: 5s
+    restart: unless-stopped
+
+  minio-init:
+    image: pgsty/mc:RELEASE.2026-10-18T00-00-00Z
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${AGENT_ARTIFACT_S3_BUCKET}"
+        mc anonymous set none "local/$${AGENT_ARTIFACT_S3_BUCKET}"
+        mc version enable "local/$${AGENT_ARTIFACT_S3_BUCKET}"
+    environment:
+      MINIO_ROOT_USER: ${AGENT_MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${AGENT_MINIO_ROOT_PASSWORD:-minio-demo-password}
+      AGENT_ARTIFACT_S3_BUCKET: ${AGENT_ARTIFACT_S3_BUCKET:-agent-artifacts}
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
+
+  migrate:
+    build: ./backend
+    command: sh -c "python -m app.migrate upgrade && python -m app.migrate check"
+    environment:
+      AGENT_DATABASE_URL: mysql+pymysql://agent:${AGENT_MYSQL_PASSWORD:-agent-demo-password}@mysql:3306/agent
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: ./backend
+    environment:
+      AGENT_WORKER_MODE: external
+      AGENT_DATABASE_URL: mysql+pymysql://agent:${AGENT_MYSQL_PASSWORD:-agent-demo-password}@mysql:3306/agent
+      AGENT_CHECKPOINT_DATABASE_URL: sqlite:////data/checkpoints.db
+      AGENT_AUTH_STATE_PROVIDER: redis
+      AGENT_WORKER_COORDINATION_PROVIDER: redis
+      AGENT_REDIS_URL: redis://redis:6379/0
+      AGENT_DATABASE_READY_TIMEOUT_SECONDS: 60
+      AGENT_ARTIFACT_STORAGE_PROVIDER: ${AGENT_ARTIFACT_STORAGE_PROVIDER:-s3}
+      AGENT_ARTIFACT_S3_BUCKET: ${AGENT_ARTIFACT_S3_BUCKET:-agent-artifacts}
+      AGENT_ARTIFACT_S3_REGION: us-east-1
+      AGENT_ARTIFACT_S3_ENDPOINT_URL: http://minio:9000
+      AGENT_ARTIFACT_STORAGE_TIMEOUT_SECONDS: 3
+      AWS_ACCESS_KEY_ID: ${AGENT_MINIO_ROOT_USER:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${AGENT_MINIO_ROOT_PASSWORD:-minio-demo-password}
+      AWS_EC2_METADATA_DISABLED: "true"
+      AGENT_JWT_SECRET: ${AGENT_JWT_SECRET:-local-demo-only-not-for-production}
+      AGENT_OTEL_ENABLED: ${AGENT_OTEL_ENABLED:-true}
+      AGENT_OTEL_SERVICE_NAME: proposal-one-agent-api
+      AGENT_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      AGENT_OTEL_EXPORT_TIMEOUT_SECONDS: 2
+    volumes:
+      - agent-data:/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      otel-collector:
+        condition: service_started
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 5s
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: python -m app.worker_main
+    environment:
+      AGENT_WORKER_MODE: external
+      AGENT_DATABASE_URL: mysql+pymysql://agent:${AGENT_MYSQL_PASSWORD:-agent-demo-password}@mysql:3306/agent
+      AGENT_CHECKPOINT_DATABASE_URL: sqlite:////data/checkpoints.db
+      AGENT_AUTH_STATE_PROVIDER: redis
+      AGENT_WORKER_COORDINATION_PROVIDER: redis
+      AGENT_REDIS_URL: redis://redis:6379/0
+      AGENT_DATABASE_READY_TIMEOUT_SECONDS: 60
+      AGENT_ARTIFACT_STORAGE_PROVIDER: ${AGENT_ARTIFACT_STORAGE_PROVIDER:-s3}
+      AGENT_ARTIFACT_S3_BUCKET: ${AGENT_ARTIFACT_S3_BUCKET:-agent-artifacts}
+      AGENT_ARTIFACT_S3_REGION: us-east-1
+      AGENT_ARTIFACT_S3_ENDPOINT_URL: http://minio:9000
+      AGENT_ARTIFACT_STORAGE_TIMEOUT_SECONDS: 3
+      AWS_ACCESS_KEY_ID: ${AGENT_MINIO_ROOT_USER:-minioadmin}
+      AWS_SECRET_ACCESS_KEY: ${AGENT_MINIO_ROOT_PASSWORD:-minio-demo-password}
+      AWS_EC2_METADATA_DISABLED: "true"
+      AGENT_JWT_SECRET: ${AGENT_JWT_SECRET:-local-demo-only-not-for-production}
+      AGENT_OTEL_ENABLED: ${AGENT_OTEL_ENABLED:-true}
+      AGENT_OTEL_SERVICE_NAME: proposal-one-agent-worker
+      AGENT_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318/v1/traces
+      AGENT_OTEL_EXPORT_TIMEOUT_SECONDS: 2
+    volumes:
+      - agent-data:/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      otel-collector:
+        condition: service_started
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ""
+    ports:
+      - "${AGENT_WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  agent-data:
+  minio-data:
+  mysql-data:
+  redis-data:
+  telemetry-data:
