@@ -285,6 +285,7 @@
 - 新增 `CancellableHTTPTransport`：取消时直接关闭 `pool.connections` 中的活动连接，并以关闭标记和重复关闭覆盖连接建立竞态；只在存在任务取消上下文时启用，默认 HTTPX 路径保持不变。
 - 新增取消信号已武装但未触发时的正常请求回归，取消专项增至 6 项；HTTPX 0.28.1 与 CI 同版 0.29.0 的定向测试均通过，完整后端使用隔离的 0.29.0 依赖目录复验，201 项全部通过。
 - 第二轮云端复核进一步发现 `socket.close()` 不能可靠唤醒 Linux 阻塞 `recv()`；现改为关闭连接前先执行 `shutdown(SHUT_RDWR)`，并新增系统调用顺序专项。7 项定向测试在两个 HTTPX 版本下通过，完整后端同版依赖复验 202 项全部通过。
+- 最终代码基线为 `f7fed446e8fd6d75e4972154d0d1716305483a5e`；[第三轮云端验收](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49399581543)的 backend、frontend、e2e、compose 四个作业全部成功，Linux 主动取消与完整 Golden Set 质量门禁均通过。
 
 ### 阶段七第五增量：正式数据库迁移与 MySQL 启动路径（2026-11-25）
 

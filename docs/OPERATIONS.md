@@ -133,7 +133,7 @@ cd backend
 `frontend`（TypeScript + 生产构建）、`e2e`（Playwright Chromium，失败上传 test-results）和
 `compose`（完整拓扑构建、真实售后与对象下载、双后端 Span 查询、Jaeger 持久化、Collector 故障隔离，以及 MySQL/检查点/Artifact 一致恢复，失败输出容器日志）。
 Playwright 的 API/Worker 启动命令已按平台选择 Python 路径，本地 Windows 与 CI Ubuntu 均可运行。
-Compose 作业与本地共用 `backend/tests/compose_smoke.py`；该脚本已在真实环境通过，工作流 YAML 已校验。代码仓库为 `https://github.com/liangjingying/trycomorder_agent01`；[首次云端运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49024344073)的 backend、frontend、e2e、compose 四个作业均已通过；[当前验证基线 `f68b5cf`](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49034356438) 也已通过全部四作业及真实一致恢复。
+Compose 作业与本地共用 `backend/tests/compose_smoke.py`；该脚本已在真实环境通过，工作流 YAML 已校验。代码仓库为 `https://github.com/liangjingying/trycomorder_agent01`；[首次云端运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49024344073)的 backend、frontend、e2e、compose 四个作业均已通过；[当前验证基线 `f7fed44`](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49399581543) 也已通过全部四作业及真实一致恢复。
 
 ### 4.1.1 真实演示视频
 

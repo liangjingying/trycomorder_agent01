@@ -215,3 +215,7 @@ Agent 首版应在同一后端中作为逻辑角色运行，不按 Agent 数量�
 2. 在目标生产环境实施高可用、分布式 Trace、异地容灾、TLS、企业身份源、密钥管理与安全评审。
 3. 执行生产灰度和更大规模压测，按普通 Python 函数与 S3 客户端能力扩展主动取消，按业务可补偿性扩展 Saga。
 4. 有真实外部工具或 Agent 服务时再接入 MCP/A2A；补齐真实评估语料和生产性能基线。真实 Chromium 演示视频已交付至 `visual-evidence/after-sales-demo.mp4`，复录方式见 `docs/OPERATIONS.md`。
+
+### 本轮发布基线（2026-12-15）
+
+代码提交 `f7fed446e8fd6d75e4972154d0d1716305483a5e` 已推送 `main`。[第三轮 GitHub Actions 验收](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49399581543)的 backend（202 项测试与 Golden Set 全环节）、frontend、e2e（16 项 Chromium）和 compose（MySQL/Redis/MinIO/Collector/Jaeger 与一致恢复）四个作业全部成功。前两轮仅 backend 的 Linux 主动取消场景失败，传输与 socket 修复过程详见 `ERROR_LOG.md`。
