@@ -1,6 +1,7 @@
 import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError
+from contextvars import copy_context
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -12,6 +13,7 @@ from app.models import Artifact, Order, Step, Task, ToolCall, User
 from app.services.artifacts import save_artifact
 from app.services.audit import audit
 from app.services.business import get_business_adapter
+from app.services.cancellation import TaskCancelledError
 from app.services.demo_data import POLICY
 from app.services.events import emit
 from app.services.telemetry import observed_span
@@ -33,10 +35,6 @@ TOOL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="business-t
 
 
 class WorkflowError(Exception):
-    pass
-
-
-class TaskCancelledError(Exception):
     pass
 
 
@@ -220,7 +218,7 @@ def _call_tool(
         db.commit()
         return validated_receipt
 
-    future = TOOL_EXECUTOR.submit(operation)
+    future = TOOL_EXECUTOR.submit(copy_context().run, operation)
     try:
         receipt = future.result(timeout=timeout_seconds or settings.tool_timeout_seconds)
         ensure_task_active(db, task)
@@ -248,6 +246,10 @@ def _call_tool(
         db.commit()
         raise ToolTimeoutError(message)
     except TaskCancelledError as exc:
+        db.refresh(task)
+        if task.cancel_requested_at is None and task.status not in TERMINAL_STATUSES:
+            db.rollback()
+            raise WorkerLeaseLostError("任务租约已失效，当前 HTTP 调用已中止。") from exc
         call.status = "cancelled"
         call.error = str(exc)
         step.status = "cancelled"

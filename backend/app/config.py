@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     otel_enabled: bool = False
     otel_service_name: str = "proposal-one-agent"
     otel_exporter_otlp_endpoint: str = "http://127.0.0.1:4318/v1/traces"
+    otel_exporter_otlp_headers: str | None = None
+    otel_sampling_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
     otel_export_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
 
     model_config = SettingsConfigDict(env_prefix="AGENT_")

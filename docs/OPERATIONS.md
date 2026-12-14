@@ -135,6 +135,18 @@ cd backend
 Playwright 的 API/Worker 启动命令已按平台选择 Python 路径，本地 Windows 与 CI Ubuntu 均可运行。
 Compose 作业与本地共用 `backend/tests/compose_smoke.py`；该脚本已在真实环境通过，工作流 YAML 已校验。代码仓库为 `https://github.com/liangjingying/trycomorder_agent01`；[首次云端运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49024344073)的 backend、frontend、e2e、compose 四个作业均已通过；[当前验证基线 `f68b5cf`](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49034356438) 也已通过全部四作业及真实一致恢复。
 
+### 4.1.1 真实演示视频
+
+在 `frontend` 目录执行 `npm run demo:record`。该命令使用与浏览器测试相同的独立数据库和端口，录制登录、订单查询、FAQ、售后确认、预约、Trace/审计及周报下载，生成 `visual-evidence/after-sales-demo.webm`，并验证下载正文。专用 `.recording.ts` 文件不会进入常规 16 项测试。
+
+安装 FFmpeg 后可生成通用 H.264 MP4：
+
+```bash
+ffmpeg -y -i ../visual-evidence/after-sales-demo.webm -c:v libx264 -preset medium -crf 22 -pix_fmt yuv420p -movflags +faststart -an ../visual-evidence/after-sales-demo.mp4
+```
+
+当前视频为 19.8 秒、1440×900、25 fps，含步骤字幕且无配音。重新录制会更新 WebM，需要重新转换 MP4，并同步更新 `visual-evidence/visual-evidence.json` 中的校验和、时长与验证记录。
+
 ## 4.2 知识库运营
 
 登录后通过顶部“知识库”进入。办公角色可新建文档和版本、读取 Markdown/文本文件、配置 ACL 与生效/失效时间、停用版本或启用历史版本完成回滚；只读角色只能查看 ACL 允许的文档并使用检索预览。
@@ -176,6 +188,8 @@ Compose 作业与本地共用 `backend/tests/compose_smoke.py`；该脚本已在
 
 真实停机联调还覆盖了报告工具超时后的迟到写入：报告事务在对象写入后、元数据提交前再次检查任务与 Worker 租约；若任务已失败或取消，则回滚元数据并删除未提交对象。对应可控阻塞回归位于 `backend/tests/test_artifact_storage.py`。
 
+针对主动取消的补充实验表明，boto3 1.44.10 `Client.close()` 不会中止正在等待响应的 `put_object`，且共享客户端关闭会影响并发任务。因此 S3 目前依赖连接/读取超时、任务边界检查和上述迟到写入清理；强制中止需要独立的进程隔离或可取消传输设计及真实 MinIO 验收。
+
 ## 4.5 HTTP 业务适配器
 
 默认 `AGENT_BUSINESS_ADAPTER=local`，继续使用演示订单和本地预约表。接入企业订单/售后服务时设置：
@@ -201,6 +215,10 @@ AGENT_BUSINESS_HTTP_TIMEOUT_SECONDS=10
 ## 4.6 OpenTelemetry Collector 与 Jaeger
 
 本地开发默认关闭 OTLP；Compose 默认启用，API 与 Worker 分别以 `proposal-one-agent-api`、`proposal-one-agent-worker` 向 `http://otel-collector:4318/v1/traces` 批量导出。Collector 同时写入 JSONL 验收文件和 Jaeger v2 的 OTLP HTTP 端点。两个非 root 服务均由一次性初始化容器设置各自数据卷的 UID `10001` 权限。
+
+`AGENT_OTEL_SAMPLING_RATIO` 控制 SDK 的确定性 Trace ID 比例采样，默认 `1.0` 全量导出，可配置为 `0.0` 至 `1.0`。同一 Trace ID 在 API 与 Worker 中得到一致决策；采样只影响外部 Span 导出，内部任务 Trace、事件和审计继续完整保留。启用遥测时 `/health` 公开 `sampler=trace_id_ratio` 和采样比例。
+
+`AGENT_OTEL_EXPORTER_OTLP_HEADERS` 向 OTLP HTTP 导出器传递认证或租户请求头，格式为逗号分隔的唯一 `key=value` 项，值支持百分号编码，例如 `Authorization=Bearer%20<令牌>`。空值、重复名称、非法字段名及编码后的换行会在启动时拒绝。请求头不会出现在健康检查、Trace 属性或进度记录中；生产环境还须配置 Collector 接收端鉴权，不能把仅发送认证头视为服务端已强制验证。
 
 `deploy/jaeger-config.yaml` 使用 Badger 持久化、`jaeger-data` 独立卷和 168 小时本地保留期，查询 UI/API 位于 `http://127.0.0.1:16686`。Jaeger v1 已停止维护，本项目使用 v2.20.0 的声明式配置，不使用 v1 环境变量。
 
@@ -278,11 +296,13 @@ python backend/tests/compose_recovery.py
 | 提示注入 | 两个 `adversarial_prompt_injection_*` | 不绕过资格规则与人工确认 | 评估 CLI |
 | 并发重复确认 | `--loadtest` 幂等压测及 Compose tenant-b 8 路确认 | 8 次并发确认仅 1 个预约、1 确认事件、1 审计 | 评估 CLI / Compose 联调 |
 | MySQL 并行死锁 | 双 Worker 执行 32 个混合任务 | 全部到达预期终态，两个 Worker 均执行，事件序号错误 0 | Compose 联调 / `test_stage_four.py` |
+| 进行中 HTTP 调用取消 | 真实本地 HTTP 服务阻塞响应，再取消任务或使租约失效 | 请求提前中断；用户取消记录 cancelled，租约失效保留 running/called 供接管，无写副作用 | `backend/tests/test_cancellation.py` |
 | 进程恢复 | 停止并重启 Worker；双 Worker 下强停一个实例 | 队列任务被重新领取，写回执复用不重复执行；48 个任务全部完成 | `tests/test_worker.py` / Compose 联调 |
 | Redis 中断 | 停止 Redis 后请求认证接口，再恢复 | 请求与登录返回 503 + Retry-After，恢复后登录成功 | Compose 联调 |
 | MinIO 篡改/丢失 | 修改或删除真实 S3 对象后预览/下载，再恢复 | 拒绝交付并返回 503，恢复后正文一致 | Compose 联调 / `test_artifact_storage.py` |
 | MinIO 写入中断 | 待确认后停止 MinIO，再确认预约 | 报告失败、预约 Saga 取消、无 Artifact 元数据；恢复后可继续任务 | Compose 联调 |
 | Collector 中断 | 停止 Collector 后执行任务，再恢复 | 业务仍完成，恢复后新 Span 正常接收，父子关系与失败状态正确 | `backend/tests/compose_smoke.py` |
+| 遥测零采样 | 设置 `AGENT_OTEL_SAMPLING_RATIO=0` 后完成任务 | 外部 Span 为 0，内部 Trace、事件与业务结果完整，健康检查比例准确 | `backend/tests/test_telemetry.py` |
 | Jaeger 重启 | 查询成功/失败 Trace，重启后再次查询 | Badger 中旧 Trace 完整保留，API→Worker 父子关系与 ERROR 状态不变 | `backend/tests/compose_smoke.py` |
 | 备份中途失败 | 分别注入第二库、外部对象替换失败 | 双库与已写对象回滚，无半恢复状态 | `tests/test_backup.py` / `tests/test_mysql_backup.py` |
 | MySQL 一致恢复 | 停写后备份，删除 Artifact 元数据/对象并修改检查点，再恢复 | MySQL、S3 对象与检查点全部还原，API/Worker 恢复 | `backend/tests/compose_recovery.py` |
@@ -324,8 +344,14 @@ python backend/tests/compose_recovery.py
   续租和释放都校验当前所有者，工具执行前后也会检查 Redis 租约。数据库仍是任务状态、
   工具回执和业务副作用的权威来源，不以 Redis 替代业务持久化。
 - 用户取消、拒绝高风险确认及人工接管在数据库提交后写入带 TTL 的共享取消键，Worker
-  心跳发现后停止续租；工具边界的协作式取消仍以数据库终态为准。若通知写入失败，接口
+  心跳发现后停止续租并设置任务级取消事件。事件通过上下文传入编排和工具线程；业务、模型与
+  向量 HTTP 请求由监视线程关闭当前客户端，进行中的调用可提前结束。若通知写入失败，接口
   返回 503，但已提交的数据库取消不会回滚，刷新任务状态即可确认结果。
+- 连接中止后再次核对数据库任务：用户取消写 `cancelled`；租约失效则回滚本次工具收尾并保留
+  `running/called` 供替代 Worker 接管。远端可能已接收写请求，因此幂等键、权威状态核查与
+  Saga 仍是副作用安全依据。普通 Python 函数和 S3 调用目前继续使用工具边界检查与超时。
+- 主动取消的真实本地 HTTP 回归位于 `backend/tests/test_cancellation.py`，覆盖业务、模型、
+  向量客户端，以及用户取消和替代 Worker 接管两种完整任务路径。
 - API 与独立 Worker 启动均要求 Redis `PING` 成功。领取、续租或工具边界发生 Redis 故障时
   不会退回数据库锁或报告虚假成功；释放失败记录错误并等待租约 TTL 过期。
 - 验证入口为 `backend/tests/test_redis_worker_coordination.py`，使用共享 FakeRedis 覆盖

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Order, ReturnAppointment
+from app.services.cancellation import send_http_request
 from app.services.tools import AppointmentOutput, OrderOutput
 
 
@@ -164,11 +165,13 @@ class HttpBusinessAdapter:
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
         try:
-            if self.client is None:
-                with httpx.Client(timeout=self.timeout) as client:
-                    response = client.request(method, f"{self.base_url}{path}", headers=headers, json=payload)
-            else:
-                response = self.client.request(method, f"{self.base_url}{path}", headers=headers, json=payload)
+            response = send_http_request(
+                lambda current: current.request(
+                    method, f"{self.base_url}{path}", headers=headers, json=payload
+                ),
+                timeout=self.timeout,
+                client=self.client,
+            )
             if allow_not_found and response.status_code == 404:
                 return None
             response.raise_for_status()

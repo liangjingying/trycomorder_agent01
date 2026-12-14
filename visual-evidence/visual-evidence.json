@@ -1,0 +1,145 @@
+{
+  "schemaVersion": "uizze.visual-evidence.v1",
+  "scope": "提案1既有售后/观测回归、知识库运营增量与真实产品演示视频：统一 trace_id、任务时间线、运行指标，知识文档版本、ACL、定时生效、检索预览和回滚，以及登录、订单、FAQ、确认、预约、Trace/审计和周报下载的 Chromium 录屏。未声明 OpenTelemetry 外部接收或像素级目标匹配。",
+  "platform": "web",
+  "sources": [
+    {
+      "path": "../frontend/src/App.tsx",
+      "sha256": "30d9877423cf19b494fb951cda7b49fe9a7a1eb7de6bfc9a2eafe833507511e6"
+    },
+    {
+      "path": "../frontend/src/KnowledgeBase.tsx",
+      "sha256": "8b75d4f3234536f4b1c32952ca1b97fe6605b7ceed63435236962075e533205b"
+    },
+    {
+      "path": "../frontend/src/styles.css",
+      "sha256": "5a0d7f8a46b9948b8c501ea6677f38ef1c965bf13b9d518c0de7bb0d8010f973"
+    }
+  ],
+  "comparison": "existing-system",
+  "requiredChecks": [
+    { "id": "desktop-confirmation", "kind": "visual" },
+    { "id": "desktop-completed", "kind": "interaction" },
+    { "id": "desktop-handoff", "kind": "interaction" },
+    { "id": "desktop-failed-trace", "kind": "interaction" },
+    { "id": "mobile-ineligible", "kind": "visual" },
+    { "id": "faq-answer", "kind": "interaction" },
+    { "id": "mobile-login", "kind": "visual" },
+    { "id": "desktop-knowledge-admin", "kind": "interaction" },
+    { "id": "mobile-knowledge", "kind": "visual" },
+    { "id": "after-sales-demo", "kind": "interaction" }
+  ],
+  "checks": [
+    {
+      "id": "desktop-confirmation",
+      "status": "pass",
+      "state": "operator 登录后，SO-1001 使用售后 Skill 1.0.0 并等待人工确认",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 1440, "height": 900 },
+      "observed": "Skill 版本、运行观测、Trace ID、确认操作、订单事实和政策引用清晰可见；完整截图尺寸 1440x3613。",
+      "artifacts": [
+        { "path": "desktop-confirmation.png", "kind": "image", "sha256": "1f7ba839f5e03d79d42d6612a222ef6f24d4acf224ddfc6f32541d64f43de082" }
+      ]
+    },
+    {
+      "id": "desktop-completed",
+      "status": "pass",
+      "state": "确认后完成售后，刷新观测指标并展开成功 Trace",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 1440, "height": 900 },
+      "observed": "看板显示任务数、完成率、P50/P95 与失败组件；时间线包含预约、报告、耗时和审计摘要；完整截图尺寸 1440x3613。",
+      "steps": ["创建并确认 SO-1001 售后任务", "展开运行链路", "检查预约、报告和审计", "刷新运行观测", "下载 Markdown 周报"],
+      "artifacts": [
+        { "path": "desktop-completed.png", "kind": "image", "sha256": "be248f428851462782f7a48594d209ada6d6c8aae66852748e435b4034ec5b3b" }
+      ]
+    },
+    {
+      "id": "desktop-handoff",
+      "status": "pass",
+      "state": "等待高风险确认的 SO-1001 由业务专员转人工处理",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 1440, "height": 900 },
+      "observed": "接管人、说明、Trace ID、已转人工状态和订单政策证据可见，确认按钮消失；完整截图尺寸 1440x3631。",
+      "steps": ["创建 SO-1001 售后任务", "等待人工确认", "填写接管说明", "确认转人工", "检查接管结果"],
+      "artifacts": [
+        { "path": "desktop-handoff.png", "kind": "image", "sha256": "7aa56955795a7d5af5e5b7958919bfe1a0b3e995cd7b31e0e763aec08423bae1" }
+      ]
+    },
+    {
+      "id": "desktop-failed-trace",
+      "status": "pass",
+      "state": "SO-9999 查询失败，聚合指标定位并跳回失败 Trace，随后人工重试",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 1440, "height": 900 },
+      "observed": "失败组件统计为 tool:get_order，最近失败可跳转；时间线展示工具错误与编排失败；完整截图尺寸 1440x3631。",
+      "steps": ["创建 SO-9999 售后任务", "刷新观测指标", "从最近失败跳回任务", "检查工具与编排错误", "创建第 2 次人工重试"],
+      "artifacts": [
+        { "path": "desktop-failed-trace.png", "kind": "image", "sha256": "279d5c04c976027c026f59d51057e073de7ff6fc736ca25dcb1aaee56753aebf" }
+      ]
+    },
+    {
+      "id": "mobile-ineligible",
+      "status": "pass",
+      "state": "390px 手机完成 SO-1002 核查并展示运行观测",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 390, "height": 844 },
+      "observed": "指标两列展示，无页面级横向溢出；观测、步骤、Trace、政策引用和周报均可读；完整截图尺寸 390x2544。",
+      "artifacts": [
+        { "path": "mobile-ineligible.png", "kind": "image", "sha256": "f99688280d0f86f2f977127a1cdd3c654428b194dc473d4911cf73df729d34e3" }
+      ]
+    },
+    {
+      "id": "faq-answer",
+      "status": "pass",
+      "state": "登录用户使用当前有效政策生成带引用 FAQ 回答",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 1440, "height": 900 },
+      "observed": "回答、政策版本 2026.1、引用片段、Trace ID、运行摘要和来源清晰可见。",
+      "steps": ["登录", "输入退货政策问题", "创建任务", "检查回答、Trace、运行摘要和政策引用"],
+      "artifacts": [
+        { "path": "faq-answer.png", "kind": "image", "sha256": "f564d7bd706de594c0a85cab068c82cad3c27e3d46a1b470298ad5f7dea453f9" }
+      ]
+    },
+    {
+      "id": "mobile-login",
+      "status": "pass",
+      "state": "390px 手机登录页展示错误并可通过演示账号恢复登录",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 390, "height": 844 },
+      "observed": "表单、错误提示、登录按钮和演示账号清晰可见，无页面级横向溢出；截图尺寸 390x844。",
+      "steps": ["输入错误密码", "检查错误提示", "选择业务专员演示账号", "重新登录并进入工作台"],
+      "artifacts": [
+        { "path": "mobile-login.png", "kind": "image", "sha256": "2fe38487309794a55a9b810600e1271132c427c9dddc41671db831a0f810d9fd" }
+      ]
+    },
+    {
+      "id": "desktop-knowledge-admin",
+      "status": "pass",
+      "state": "办公角色创建知识文档与 2.0 版本，检索后启用 1.0 历史版本完成回滚",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 1440, "height": 900 },
+      "observed": "文档版本、当前/停用状态、来源、ACL、生效时间和检索引用清晰可见；回滚后结果只包含 1.0 内容。",
+      "steps": ["新建知识文档", "执行真实检索预览", "创建 2.0 版本", "启用 1.0 历史版本", "确认检索结果回滚"],
+      "artifacts": [
+        { "path": "desktop-knowledge-admin.png", "kind": "image", "sha256": "80daa3b32151c70f03013f63a58041492a192a9333907632098fa65019bf0bde" }
+      ]
+    },
+    {
+      "id": "mobile-knowledge",
+      "status": "pass",
+      "state": "390px 手机以只读访客检索当前有效知识并查看文档版本",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 390, "height": 844 },
+      "observed": "新建和版本管理入口不可见，检索结果、文档列表、来源和有效期可读，无页面级横向溢出。",
+      "steps": ["只读访客登录", "进入知识库", "检索退货政策", "检查管理入口和横向溢出"],
+      "artifacts": [
+        { "path": "mobile-knowledge.png", "kind": "image", "sha256": "a456ffedeb866a1d77ed4e8680bd5509028af73db26f333dfa63893e41475977" }
+      ]
+    },
+    {
+      "id": "after-sales-demo",
+      "status": "pass",
+      "state": "业务专员在真实 Chromium 中完成订单查询、政策 FAQ、人工确认、退货预约、Trace/审计检查和 Markdown 周报下载",
+      "environment": { "kind": "browser", "name": "Chromium", "width": 1440, "height": 900 },
+      "observed": "19.8 秒、25 fps 的真实录屏，含四步字幕和完成字幕；已读取 WebM/MP4 并抽帧检查登录、任务结果、确认和完成画面。录制脚本同时验证下载正文包含 SO-1001 与政策依据。",
+      "durationSeconds": 19.8,
+      "steps": ["业务专员登录", "完成 SO-1001 单订单查询", "生成带 2026.1 引用的 FAQ", "创建并确认 SO-1001 售后", "检查预约、Trace 与审计", "下载并核验 Markdown 周报"],
+      "artifacts": [
+        { "path": "after-sales-demo.webm", "kind": "video", "codec": "vp9", "sha256": "030dd7dddb22d9808a77d4cd695ed9b4fac3be9f01758cd340e3a20b7b5855ee" },
+        { "path": "after-sales-demo.mp4", "kind": "video", "codec": "h264", "sha256": "233744427a5af2aac888123b94b602f5d46436ea1762271b0618c5a4946974c1" }
+      ]
+    }
+  ],
+  "unresolved": []
+}

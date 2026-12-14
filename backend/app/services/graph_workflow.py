@@ -15,6 +15,7 @@ from app.db import SessionLocal
 from app.models import Artifact, Step, Task, User
 from app.services.artifacts import ArtifactStorageError, delete_artifact_object, read_artifact, save_artifact
 from app.services.business import get_business_adapter
+from app.services.cancellation import TaskCancelledError
 from app.services.events import emit
 from app.services.harness import AgentCall, args_hash, runAgent
 from app.services.knowledge import retrieve_knowledge, search_current_policy
@@ -636,7 +637,7 @@ def run_graph_task(task_id: str, resume: bool = False) -> None:
             graph.invoke(None, config=config)
         else:
             graph.invoke({"task_id": task_id, "trace_id": trace_id, "goal": goal}, config=config)
-    except WorkerLeaseLostError:
+    except (WorkerLeaseLostError, TaskCancelledError):
         return
     except Exception as exc:
         with SessionLocal() as db:

@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import logging
+import threading
 import uuid
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -11,6 +12,7 @@ from sqlalchemy import or_, select, update
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Task
+from app.services.cancellation import current_task_cancellation
 from app.services.telemetry import mark_task_failed, observed_span
 from app.services.worker_coordination import WorkerCoordinationUnavailable, get_worker_coordinator
 
@@ -145,8 +147,10 @@ class PersistentWorker:
             trace_parent_span_id = task.trace_parent_span_id if task else None
         token = current_worker_id.set(self.id)
         owner_token = current_worker_owner.set(self.owner)
+        cancellation = threading.Event()
+        cancellation_token = current_task_cancellation.set(cancellation)
         self._coordination_errors.pop(task_id, None)
-        heartbeat = asyncio.create_task(self._heartbeat(task_id))
+        heartbeat = asyncio.create_task(self._heartbeat(task_id, cancellation))
         with observed_span(
             "worker.execute",
             trace_id=trace_id,
@@ -176,21 +180,25 @@ class PersistentWorker:
                         fail_task(db, task, f"Worker 执行异常：{exc}")
                 raise
             finally:
+                cancellation.set()
                 heartbeat.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await heartbeat
                 self.release_task(task_id)
                 self._coordination_errors.pop(task_id, None)
+                current_task_cancellation.reset(cancellation_token)
                 current_worker_owner.reset(owner_token)
                 current_worker_id.reset(token)
 
-    async def _heartbeat(self, task_id: str) -> None:
+    async def _heartbeat(self, task_id: str, cancellation: threading.Event) -> None:
         interval = max(0.02, min(settings.worker_lease_seconds / 3, 5.0))
         while True:
             try:
                 if not self.renew_lease(task_id):
+                    cancellation.set()
                     return
             except WorkerCoordinationUnavailable as exc:
+                cancellation.set()
                 self._coordination_errors[task_id] = exc
                 logger.exception("Redis lease heartbeat failed for task %s", task_id)
                 return

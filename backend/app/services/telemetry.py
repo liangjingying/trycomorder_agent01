@@ -1,20 +1,40 @@
 import random
+import re
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import wraps
+from urllib.parse import unquote
 
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace.sampling import TraceIdRatioBased
 from opentelemetry.trace import SpanContext, TraceFlags
 
 from app.config import settings
 
 
 _provider: TracerProvider | None = None
+_HEADER_NAME = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
+
+
+def _parse_otlp_headers(raw: str | None) -> dict[str, str]:
+    headers: dict[str, str] = {}
+    if not raw:
+        return headers
+    for item in raw.split(","):
+        name, separator, encoded_value = item.partition("=")
+        name = name.strip()
+        if not separator or not _HEADER_NAME.fullmatch(name) or name.lower() in headers:
+            raise ValueError("OTLP 请求头格式无效，应使用逗号分隔的唯一 key=value 项。")
+        value = unquote(encoded_value.strip())
+        if not value or "\r" in value or "\n" in value:
+            raise ValueError("OTLP 请求头值不能为空或包含换行。")
+        headers[name.lower()] = value
+    return headers
 
 
 def configure_telemetry(processor: SpanProcessor | None = None) -> TracerProvider | None:
@@ -30,10 +50,14 @@ def configure_telemetry(processor: SpanProcessor | None = None) -> TracerProvide
             "service.version": "0.1.0",
         }
     )
-    provider = TracerProvider(resource=resource)
+    provider = TracerProvider(
+        resource=resource,
+        sampler=TraceIdRatioBased(settings.otel_sampling_ratio),
+    )
     if processor is None:
         exporter = OTLPSpanExporter(
             endpoint=settings.otel_exporter_otlp_endpoint,
+            headers=_parse_otlp_headers(settings.otel_exporter_otlp_headers),
             timeout=settings.otel_export_timeout_seconds,
         )
         processor = BatchSpanProcessor(exporter)
@@ -126,8 +150,11 @@ def mark_task_failed(span: trace.Span, message: str) -> None:
 
 
 def telemetry_status() -> dict:
-    return {
+    status = {
         "enabled": settings.otel_enabled,
         "exporter": "otlp_http" if settings.otel_enabled else "disabled",
         "service_name": settings.otel_service_name,
     }
+    if settings.otel_enabled:
+        status.update({"sampler": "trace_id_ratio", "sampling_ratio": settings.otel_sampling_ratio})
+    return status

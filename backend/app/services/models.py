@@ -4,6 +4,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from app.config import Settings
+from app.services.cancellation import send_http_request
 from app.services.telemetry import observed_span
 
 
@@ -87,11 +88,13 @@ class OpenAICompatibleAdapter:
             "temperature": 0,
         }
         try:
-            if self.client is None:
-                with httpx.Client(timeout=self.timeout) as client:
-                    response = client.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
-            else:
-                response = self.client.post(f"{self.base_url}/chat/completions", headers=headers, json=payload)
+            response = send_http_request(
+                lambda current: current.post(
+                    f"{self.base_url}/chat/completions", headers=headers, json=payload
+                ),
+                timeout=self.timeout,
+                client=self.client,
+            )
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
             raise ModelAdapterError(f"模型请求失败：HTTP {exc.response.status_code}。") from exc
