@@ -1,3 +1,4 @@
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,7 +12,7 @@ from app.db import SessionLocal
 from app.models import Artifact, ReturnAppointment, Task, ToolCall
 from app.services import business, graph_workflow, workflow
 from app.services.business import HttpBusinessAdapter
-from app.services.cancellation import TaskCancelledError, current_task_cancellation
+from app.services.cancellation import CancellableHTTPTransport, TaskCancelledError, current_task_cancellation
 from app.services.embeddings import OpenAICompatibleEmbeddingAdapter
 from app.services.models import OpenAICompatibleAdapter
 
@@ -206,3 +207,31 @@ def test_cancellable_transport_completes_normal_request(monkeypatch, blocking_ht
     assert request_started.is_set()
     assert order["id"] == "SO-1001"
     assert not cancellation.is_set()
+
+
+def test_transport_shutdowns_socket_before_closing_active_connection():
+    shutdowns = []
+    closes = []
+
+    class FakeSocket:
+        def shutdown(self, how):
+            shutdowns.append(how)
+
+    class FakeStream:
+        def get_extra_info(self, info):
+            assert info == "socket"
+            return FakeSocket()
+
+    class FakeProtocol:
+        _network_stream = FakeStream()
+
+    class FakeConnection:
+        _connection = FakeProtocol()
+
+        def close(self):
+            closes.append(True)
+
+    CancellableHTTPTransport._close_connection(FakeConnection())
+
+    assert shutdowns == [socket.SHUT_RDWR]
+    assert closes == [True]

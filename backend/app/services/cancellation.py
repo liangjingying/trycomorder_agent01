@@ -1,3 +1,4 @@
+import socket
 import threading
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -19,10 +20,23 @@ class CancellableHTTPTransport(httpx.HTTPTransport):
             raise httpx.TransportError("任务已取消，HTTP 传输已关闭。")
         return super().handle_request(request)
 
+    @staticmethod
+    def _close_connection(connection) -> None:
+        protocol = getattr(connection, "_connection", None)
+        stream = getattr(protocol, "_network_stream", None)
+        if stream is not None:
+            network_socket = stream.get_extra_info("socket")
+            if network_socket is not None:
+                try:
+                    network_socket.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+        connection.close()
+
     def close(self) -> None:
         self._closed = True
         for connection in self._pool.connections:
-            connection.close()
+            self._close_connection(connection)
         super().close()
 
 

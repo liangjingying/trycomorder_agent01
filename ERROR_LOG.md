@@ -4,6 +4,13 @@
 
 ## 2026-12-15
 
+### Linux 活动 HTTP 连接还需要 socket shutdown
+
+- 现象：传输级修复后的[第二轮云端运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49396972756)仍有 4 项取消场景失败，backend 为 197 通过、4 失败，其他三个作业继续成功。直接关闭 `pool.connections` 在 Windows 有效，但 Linux 请求线程仍未退出。
+- 根因：HTTPX/HTTPCore 的活动连接关闭最终调用 `socket.close()`；Linux 上另一线程阻塞在 `recv()` 时，仅关闭文件描述符不会可靠唤醒该系统调用，因此连接对象关闭仍不足以中止等待响应。
+- 修复：关闭活动连接前取得其网络 socket，先调用 `shutdown(SHUT_RDWR)` 唤醒阻塞读写，再执行原连接关闭；保留重复关闭覆盖建立竞态，新增系统调用顺序专项。
+- 验证：7 项取消、正常请求及 socket shutdown 测试分别在 HTTPX 0.28.1 和 0.29.0 下通过，随后以同版依赖串行运行完整后端，202 项全部通过。
+
 ### Linux 下 HTTPX 客户端关闭未中止活动连接
 
 - 现象：[提交 07d3f2a 的云端运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49393297031)中 frontend、e2e、compose 成功，backend 的 4 项主动取消场景失败；模型/向量请求线程在 2 秒后仍存活，完整任务 Worker 未释放，租约失效也没有触发请求中止。Windows 本地 200 项此前全部通过。
