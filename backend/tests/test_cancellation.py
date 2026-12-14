@@ -190,3 +190,19 @@ def test_lease_loss_aborts_http_without_cancelling_recoverable_task(
         assert call.status == "called"
         assert db.scalar(select(func.count(ReturnAppointment.id))) == 0
         assert db.scalar(select(func.count(Artifact.id)).where(Artifact.task_id == task_id)) == 0
+
+
+def test_cancellable_transport_completes_normal_request(monkeypatch, blocking_http_service):
+    base_url, request_started, release_response = blocking_http_service
+    release_response.set()
+    monkeypatch.setattr(settings, "business_http_base_url", base_url)
+    cancellation = threading.Event()
+    token = current_task_cancellation.set(cancellation)
+    try:
+        order = HttpBusinessAdapter().get_order("tenant-a", "SO-1001")
+    finally:
+        current_task_cancellation.reset(token)
+
+    assert request_started.is_set()
+    assert order["id"] == "SO-1001"
+    assert not cancellation.is_set()

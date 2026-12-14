@@ -4,6 +4,13 @@
 
 ## 2026-12-15
 
+### Linux 下 HTTPX 客户端关闭未中止活动连接
+
+- 现象：[提交 07d3f2a 的云端运行](https://github.com/liangjingying/trycomorder_agent01/actions/runs/49393297031)中 frontend、e2e、compose 成功，backend 的 4 项主动取消场景失败；模型/向量请求线程在 2 秒后仍存活，完整任务 Worker 未释放，租约失效也没有触发请求中止。Windows 本地 200 项此前全部通过。
+- 根因：`httpx.Client.close()` 关闭连接池时未直接终止已经借出、正在等待响应的活动连接，平台网络行为差异使 Windows 测试未能覆盖该问题。初版实现只验证本机，不能证明 Linux 主动取消成立。
+- 修复：取消上下文中的自有客户端改用 `CancellableHTTPTransport`，关闭时遍历 `pool.connections` 并直接关闭活动连接；增加传输关闭标记与重复关闭，覆盖取消发生在连接建立前后的竞态。无取消上下文时保留默认 HTTPX 路径，新增正常请求回归。
+- 验证：6 项取消与正常请求测试分别在 HTTPX 0.28.1 和云端同版 0.29.0 下通过；完整后端使用隔离的 0.29.0 依赖目录复验，201 项全部通过。
+
 ### 既有截图与 App 源码证据哈希不一致
 
 - 现象：新增演示视频后校验整份 `visual-evidence.json`，8 张既有 PNG 的实际 SHA-256 与清单不一致；新增 WebM/MP4 均匹配。发布前全量复核又发现 `App.tsx` 来源哈希同样过期。

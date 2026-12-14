@@ -9,6 +9,23 @@ class TaskCancelledError(Exception):
     pass
 
 
+class CancellableHTTPTransport(httpx.HTTPTransport):
+    def __init__(self):
+        super().__init__()
+        self._closed = False
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        if self._closed:
+            raise httpx.TransportError("任务已取消，HTTP 传输已关闭。")
+        return super().handle_request(request)
+
+    def close(self) -> None:
+        self._closed = True
+        for connection in self._pool.connections:
+            connection.close()
+        super().close()
+
+
 current_task_cancellation: ContextVar[threading.Event | None] = ContextVar(
     "current_task_cancellation", default=None
 )
@@ -31,12 +48,15 @@ def send_http_request(
         raise TaskCancelledError("任务已取消，停止后续执行。")
 
     owned = client is None
-    http_client = client or httpx.Client(timeout=timeout)
+    http_client = client or httpx.Client(timeout=timeout, transport=CancellableHTTPTransport())
     request_finished = threading.Event()
 
     def close_when_cancelled() -> None:
         while not request_finished.is_set():
             if cancellation.wait(0.02):
+                while not request_finished.is_set():
+                    http_client.close()
+                    request_finished.wait(0.02)
                 http_client.close()
                 return
 
